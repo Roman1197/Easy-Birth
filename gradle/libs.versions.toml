@@ -38,7 +38,7 @@ google-services = "4.4.4"
 firebase-crashlytics-plugin = "3.0.6"
 
 # --- Monetization ---
-revenuecat-kmp = "3.0.0"
+revenuecat-kmp = "3.0.3"
 
 # --- Android-only media ---
 media3 = "1.8.0"

@@ -40,6 +40,8 @@ kotlin {
         optIn.addAll(
             "kotlin.time.ExperimentalTime",
             "kotlinx.coroutines.ExperimentalCoroutinesApi",
+            "kotlinx.coroutines.FlowPreview",
+            "kotlin.uuid.ExperimentalUuidApi",
         )
     }
 
@@ -73,8 +75,6 @@ kotlin {
             implementation(libs.androidx.room.runtime)
             implementation(libs.androidx.sqlite.bundled)
             implementation(libs.multiplatform.settings)
-            implementation(libs.multiplatform.settings.coroutines)
-            implementation(libs.multiplatform.settings.make.observable)
 
             // Networking
             implementation(libs.ktor.client.core)
