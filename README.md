@@ -27,9 +27,10 @@ BirthEase/
 │       │   ├── data/analytics/      # Firebase Analytics + Crashlytics wrapper
 │       │   └── di/                  # Koin modules, AppInitializer, initKoin()
 │       ├── commonTest/              # Seed integrity, gestational age and 5-1-1 tests
-│       ├── androidMain/             # actual implementations (step 4)
-│       └── iosMain/                 # actual implementations (step 4)
-└── iosApp/                          # Xcode project (step 6)
+│       ├── commonMain/composeResources/  # chime WAVs, timer icon
+│       ├── androidMain/             # Room builder, Vibrator, SoundPool, TextToSpeech, share intent
+│       └── iosMain/                 # Room builder, UIImpactFeedbackGenerator, AVAudioPlayer, AVSpeechSynthesizer
+└── iosApp/                          # SwiftUI host (iOSApp.swift, ContentView.swift); Xcode project setup in SETUP.md
 ```
 
 ## Roadmap
@@ -37,9 +38,9 @@ BirthEase/
 1. ✅ Project structure & Gradle configuration
 2. ✅ Domain models & seed data
 3. ✅ Repositories: Subscription (RevenueCat), Auth & Sync (Firebase), Contraction (Room), Remote Config access, Koin wiring
-4. Platform `expect`/`actual`: haptics, keep screen on, audio player
-5. Compose UI: navigation, Home, Library, Player, Breathing visualizer, Contraction timer, Paywall
-6. Setup guide: Firebase config files, Info.plist background audio, RevenueCat keys
+4. ✅ Platform layer: haptics, keep screen on (expect/actual), chimes, voice coach, share sheet
+5. ✅ Compose UI: onboarding, navigation and bottom bar, Home, Library, exercise detail and player, Breathing visualizer, Contraction timer and history, Paywall, Settings
+6. ✅ Setup guide: see [SETUP.md](SETUP.md)
 
 ## Free vs. premium
 

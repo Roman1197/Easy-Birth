@@ -12,3 +12,6 @@ DerivedData/
 # Firebase config files contain project identifiers — keep them out of a public repo
 google-services.json
 GoogleService-Info.plist
+
+# iOS secrets
+iosApp/Config.xcconfig

@@ -33,6 +33,8 @@ android {
         versionName = "1.0.0"
 
         buildConfigField("String", "REVENUECAT_API_KEY", "\"${secret("revenuecat.android.key")}\"")
+        buildConfigField("String", "TERMS_URL", "\"${secret("legal.terms.url")}\"")
+        buildConfigField("String", "PRIVACY_URL", "\"${secret("legal.privacy.url")}\"")
     }
 
     buildFeatures {

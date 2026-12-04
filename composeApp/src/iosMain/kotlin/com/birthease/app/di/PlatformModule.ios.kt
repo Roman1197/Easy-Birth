@@ -25,7 +25,18 @@ actual fun platformModule(): Module = module {
     single<ShareService> { IosShareService() }
 }
 
-/** Called from Swift: `PlatformModule_iosKt.doInitKoinIos(revenueCatApiKey: key, isDebug: false)`. */
-fun initKoinIos(revenueCatApiKey: String, isDebug: Boolean) {
-    initKoin(AppConfig(revenueCatApiKey = revenueCatApiKey, isDebug = isDebug))
+/**
+ * Called from Swift before the first Compose frame:
+ * `PlatformModule_iosKt.doInitKoinIos(revenueCatApiKey:isDebug:termsUrl:privacyUrl:)`.
+ */
+fun initKoinIos(revenueCatApiKey: String, isDebug: Boolean, termsUrl: String, privacyUrl: String) {
+    initKoin(
+        AppConfig(
+            revenueCatApiKey = revenueCatApiKey,
+            isDebug = isDebug,
+            termsUrl = termsUrl,
+            privacyUrl = privacyUrl,
+            manageSubscriptionsUrl = "https://apps.apple.com/account/subscriptions",
+        ),
+    )
 }

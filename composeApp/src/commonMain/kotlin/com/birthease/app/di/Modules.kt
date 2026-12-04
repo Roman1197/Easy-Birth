@@ -35,6 +35,19 @@ import kotlinx.coroutines.launch
 import org.koin.core.KoinApplication
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
+import org.koin.core.module.dsl.viewModel
+import com.birthease.app.platform.GuidanceController
+import com.birthease.app.platform.GuidanceSettings
+import com.birthease.app.ui.breathing.BreathingViewModel
+import com.birthease.app.ui.contraction.ContractionHistoryViewModel
+import com.birthease.app.ui.contraction.ContractionTimerViewModel
+import com.birthease.app.ui.exercise.ExerciseDetailViewModel
+import com.birthease.app.ui.exercise.ExercisePlayerViewModel
+import com.birthease.app.ui.home.HomeViewModel
+import com.birthease.app.ui.library.LibraryViewModel
+import com.birthease.app.ui.onboarding.OnboardingViewModel
+import com.birthease.app.ui.paywall.PaywallViewModel
+import com.birthease.app.ui.settings.SettingsViewModel
 import org.koin.dsl.KoinAppDeclaration
 import org.koin.dsl.module
 
@@ -68,6 +81,23 @@ fun dataModule(config: AppConfig): Module = module {
     single { FeatureAccessRepository(get(), get(), get(), get()) }
     single { SyncRepository(get(), get(), get(), get(), get(), get(), get()) }
     single { AppInitializer(get(), get(), get(), get(), get(), get()) }
+
+    // Guidance (platform engines come from platformModule)
+    single { GuidanceSettings(get()) }
+    single { GuidanceController(get(), get(), get(), get()) }
+}
+
+fun viewModelModule(): Module = module {
+    viewModel { OnboardingViewModel(get(), get()) }
+    viewModel { HomeViewModel(get(), get(), get()) }
+    viewModel { LibraryViewModel(get(), get()) }
+    viewModel { params -> ExerciseDetailViewModel(params.get(), get(), get()) }
+    viewModel { params -> ExercisePlayerViewModel(params.get(), get(), get(), get(), get()) }
+    viewModel { params -> BreathingViewModel(params.get(), get(), get(), get()) }
+    viewModel { ContractionTimerViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { ContractionHistoryViewModel(get(), get(), get(), get()) }
+    viewModel { params -> PaywallViewModel(params.get(), get(), get(), get()) }
+    viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get()) }
 }
 
 /**
@@ -111,5 +141,5 @@ class AppInitializer(
 fun initKoin(config: AppConfig, platformDeclaration: KoinAppDeclaration = {}): KoinApplication =
     startKoin {
         platformDeclaration()
-        modules(dataModule(config), platformModule())
+        modules(dataModule(config), viewModelModule(), platformModule())
     }.also { it.koin.get<AppInitializer>().start() }

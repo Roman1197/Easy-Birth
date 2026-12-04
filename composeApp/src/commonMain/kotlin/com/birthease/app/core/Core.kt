@@ -11,6 +11,11 @@ import kotlin.uuid.Uuid
 data class AppConfig(
     val revenueCatApiKey: String,
     val isDebug: Boolean,
+    /** Required on every paywall by App Store review. */
+    val termsUrl: String,
+    val privacyUrl: String,
+    /** Play Store or App Store subscription management page. */
+    val manageSubscriptionsUrl: String,
 )
 
 /** Injectable clock so repositories and the 5-1-1 logic are testable. */
