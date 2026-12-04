@@ -36,6 +36,8 @@ ktor = "3.4.0"
 
 # --- Firebase (GitLive KMP SDK) + Gradle plugins ---
 gitlive-firebase = "2.5.0"
+# GitLive expects the app to pick the native Firebase Android SDK versions via the BoM
+firebase-bom = "34.0.0"
 google-services = "4.4.4"
 firebase-crashlytics-plugin = "3.0.6"
 
@@ -94,6 +96,7 @@ ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "kto
 ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
 
 # Firebase (GitLive)
+firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebase-bom" }
 gitlive-firebase-auth = { module = "dev.gitlive:firebase-auth", version.ref = "gitlive-firebase" }
 gitlive-firebase-firestore = { module = "dev.gitlive:firebase-firestore", version.ref = "gitlive-firebase" }
 gitlive-firebase-analytics = { module = "dev.gitlive:firebase-analytics", version.ref = "gitlive-firebase" }
