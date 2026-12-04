@@ -61,3 +61,20 @@ Standing Pelvic Tilts, and Hands & Knees. The Remote Config key `free_exercise_i
 * Firebase config files are git-ignored. See step 6 for where they go.
 
 > Content is educational, not medical advice. Have a licensed clinician review it before release.
+
+## CI and test builds
+
+Every push to `main` runs `.github/workflows/android.yml`. It builds a debug APK and publishes it to the
+[`debug-latest` release](https://github.com/Roman1197/Easy-Birth/releases/tag/debug-latest).
+Open that page on an Android phone to install it. All builds share one debug key, so each new build installs over the last.
+
+Optional repository secrets (*Settings → Secrets and variables → Actions*) turn on the cloud features:
+
+| Secret | Purpose |
+|---|---|
+| `GOOGLE_SERVICES_JSON` | Full contents of `google-services.json` (Firebase auth, sync, Remote Config) |
+| `REVENUECAT_ANDROID_KEY` | RevenueCat public Android key (`goog_…`) for real purchases |
+| `TERMS_URL`, `PRIVACY_URL` | Links shown on the paywall and in Settings |
+
+Without them the APK runs fully offline: the timer, breathing, exercises and history all work.
+Sign-in and sync stay inactive, and the paywall says plans are unavailable.
