@@ -44,6 +44,9 @@ import com.birthease.app.data.repository.PurchaseOutcome
 import com.birthease.app.data.repository.RestoreOutcome
 import com.birthease.app.data.repository.SubscriptionPlan
 import com.birthease.app.data.repository.SubscriptionRepository
+import com.birthease.app.i18n.AppLanguage
+import com.birthease.app.i18n.LocalStrings
+import com.birthease.app.i18n.Strings
 import com.birthease.app.ui.components.BackTopBar
 import com.birthease.app.ui.components.PrimaryButton
 import com.birthease.app.ui.theme.Dimens
@@ -55,13 +58,16 @@ import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
+enum class PaywallMessage { PLANS_UNAVAILABLE, STORE_UNREACHABLE, PURCHASES_UNAVAILABLE, PURCHASE_FAILED, NOTHING_TO_RESTORE }
+
 data class PaywallState(
-    val headline: String,
+    /** Remote Config headline (A/B test copy). Only used for English; other languages use their own default. */
+    val remoteHeadline: String,
     val plans: List<SubscriptionPlan> = emptyList(),
     val selectedPackageId: String? = null,
     val isLoading: Boolean = true,
     val isPurchasing: Boolean = false,
-    val message: String? = null,
+    val message: PaywallMessage? = null,
     val unlocked: Boolean = false,
 )
 
@@ -72,7 +78,7 @@ class PaywallViewModel(
     featureAccess: FeatureAccessRepository,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(PaywallState(headline = featureAccess.flags.value.paywallHeadline))
+    private val _state = MutableStateFlow(PaywallState(remoteHeadline = featureAccess.flags.value.paywallHeadline))
     val state: StateFlow<PaywallState> = _state.asStateFlow()
 
     init {
@@ -90,13 +96,13 @@ class PaywallViewModel(
                             plans = plans,
                             selectedPackageId = (plans.firstOrNull { p -> p.period == PlanPeriod.YEARLY } ?: plans.firstOrNull())?.packageId,
                             isLoading = false,
-                            message = if (plans.isEmpty()) "Plans are not available right now. Please try again later." else null,
+                            message = if (plans.isEmpty()) PaywallMessage.PLANS_UNAVAILABLE else null,
                         )
                     }
                 }
                 .onFailure {
                     _state.update {
-                        it.copy(isLoading = false, message = "Couldn't reach the store. Check your connection and try again.")
+                        it.copy(isLoading = false, message = PaywallMessage.STORE_UNREACHABLE)
                     }
                 }
         }
@@ -113,7 +119,8 @@ class PaywallViewModel(
                 when (outcome) {
                     PurchaseOutcome.Success -> it.copy(isPurchasing = false, unlocked = true)
                     PurchaseOutcome.Cancelled -> it.copy(isPurchasing = false)
-                    is PurchaseOutcome.Failed -> it.copy(isPurchasing = false, message = outcome.message)
+                    PurchaseOutcome.Unavailable -> it.copy(isPurchasing = false, message = PaywallMessage.PURCHASES_UNAVAILABLE)
+                    is PurchaseOutcome.Failed -> it.copy(isPurchasing = false, message = PaywallMessage.PURCHASE_FAILED)
                 }
             }
         }
@@ -126,20 +133,14 @@ class PaywallViewModel(
             _state.update {
                 when (outcome) {
                     RestoreOutcome.Restored -> it.copy(isPurchasing = false, unlocked = true)
-                    RestoreOutcome.NothingToRestore -> it.copy(isPurchasing = false, message = "No previous purchases were found for this account.")
-                    is RestoreOutcome.Failed -> it.copy(isPurchasing = false, message = outcome.message)
+                    RestoreOutcome.NothingToRestore -> it.copy(isPurchasing = false, message = PaywallMessage.NOTHING_TO_RESTORE)
+                    RestoreOutcome.Unavailable -> it.copy(isPurchasing = false, message = PaywallMessage.PURCHASES_UNAVAILABLE)
+                    is RestoreOutcome.Failed -> it.copy(isPurchasing = false, message = PaywallMessage.STORE_UNREACHABLE)
                 }
             }
         }
     }
 }
-
-private val PlusFeatures = listOf(
-    "Full Birth Ball, partner counter-pressure and trimester routines",
-    "Wave Breathing and Down-Breathing for every stage of labor",
-    "Voice-guided, eyes-closed sessions",
-    "Unlimited contraction history and doctor export",
-)
 
 @Composable
 fun PaywallScreen(
@@ -150,20 +151,24 @@ fun PaywallScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
+    val s = LocalStrings.current
     LaunchedEffect(state.unlocked) { if (state.unlocked) onClose() }
 
-    Scaffold(topBar = { BackTopBar("BirthEase Plus", onClose) }) { padding ->
+    Scaffold(topBar = { BackTopBar(s.plusName, onClose) }) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(Dimens.ScreenPadding),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(state.headline, style = MaterialTheme.typography.headlineMedium)
             Text(
-                "The contraction timer, Up-Breathing and core exercises stay free, always.",
+                if (s.language == AppLanguage.ENGLISH) state.remoteHeadline else s.defaultPaywallHeadline,
+                style = MaterialTheme.typography.headlineMedium,
+            )
+            Text(
+                s.alwaysFree,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            PlusFeatures.forEach { feature ->
+            s.plusFeatures.forEach { feature ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                     Spacer(Modifier.padding(6.dp))
@@ -180,23 +185,30 @@ fun PaywallScreen(
             }
 
             state.message?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                if (state.plans.isEmpty()) TextButton(onClick = viewModel::load) { Text("Try again") }
+                val text = when (it) {
+                    PaywallMessage.PLANS_UNAVAILABLE -> s.plansUnavailable
+                    PaywallMessage.STORE_UNREACHABLE -> s.storeUnreachable
+                    PaywallMessage.PURCHASES_UNAVAILABLE -> s.purchasesUnavailable
+                    PaywallMessage.PURCHASE_FAILED -> s.purchaseFailed
+                    PaywallMessage.NOTHING_TO_RESTORE -> s.noPurchasesForAccount
+                }
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                if (state.plans.isEmpty()) TextButton(onClick = viewModel::load) { Text(s.tryAgain) }
             }
 
             val selected = state.plans.firstOrNull { it.packageId == state.selectedPackageId }
             PrimaryButton(
                 text = when {
-                    state.isPurchasing -> "Please wait…"
-                    selected?.hasIntroOffer == true && selected.period == PlanPeriod.YEARLY -> "Start 7-day free trial"
-                    selected?.period == PlanPeriod.LIFETIME -> "Buy once, keep forever"
-                    else -> "Continue"
+                    state.isPurchasing -> s.pleaseWait
+                    selected?.hasIntroOffer == true && selected.period == PlanPeriod.YEARLY -> s.startTrial
+                    selected?.period == PlanPeriod.LIFETIME -> s.buyOnce
+                    else -> s.continueLabel
                 },
                 onClick = viewModel::purchase,
                 enabled = selected != null && !state.isPurchasing,
             )
             Text(
-                renewalText(selected),
+                renewalText(selected, s),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -205,13 +217,13 @@ fun PaywallScreen(
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 TextButton(onClick = viewModel::restore, enabled = !state.isPurchasing, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Restore Purchases")
+                    Text(s.restorePurchases)
                 }
                 TextButton(onClick = { runCatching { uriHandler.openUri(config.termsUrl) } }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Terms")
+                    Text(s.termsShort)
                 }
                 TextButton(onClick = { runCatching { uriHandler.openUri(config.privacyUrl) } }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Privacy")
+                    Text(s.privacyShort)
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -221,10 +233,11 @@ fun PaywallScreen(
 
 @Composable
 private fun PlanCard(plan: SubscriptionPlan, selected: Boolean, onSelect: () -> Unit) {
+    val s = LocalStrings.current
     val label = when (plan.period) {
-        PlanPeriod.MONTHLY -> "Monthly"
-        PlanPeriod.YEARLY -> "Yearly"
-        PlanPeriod.LIFETIME -> "Lifetime"
+        PlanPeriod.MONTHLY -> s.monthly
+        PlanPeriod.YEARLY -> s.yearly
+        PlanPeriod.LIFETIME -> s.lifetime
         PlanPeriod.OTHER -> plan.title
     }
     Card(
@@ -243,9 +256,9 @@ private fun PlanCard(plan: SubscriptionPlan, selected: Boolean, onSelect: () -> 
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.titleMedium)
                 if (plan.hasIntroOffer && plan.period == PlanPeriod.YEARLY) {
-                    Text("7 days free, then ${plan.formattedPrice}/year", style = MaterialTheme.typography.bodyMedium)
+                    Text(s.trialThenYearly(plan.formattedPrice), style = MaterialTheme.typography.bodyMedium)
                 } else if (plan.period == PlanPeriod.LIFETIME) {
-                    Text("One-time purchase", style = MaterialTheme.typography.bodyMedium)
+                    Text(s.oneTimePurchase, style = MaterialTheme.typography.bodyMedium)
                 }
             }
             Text(plan.formattedPrice, style = MaterialTheme.typography.titleMedium)
@@ -253,13 +266,9 @@ private fun PlanCard(plan: SubscriptionPlan, selected: Boolean, onSelect: () -> 
     }
 }
 
-private fun renewalText(plan: SubscriptionPlan?): String = when (plan?.period) {
-    PlanPeriod.MONTHLY -> "Renews monthly until cancelled. Cancel any time in your store account settings."
-    PlanPeriod.YEARLY -> if (plan.hasIntroOffer) {
-        "Free for 7 days, then billed yearly until cancelled. Cancel at least 24 hours before the trial ends to avoid being charged."
-    } else {
-        "Renews yearly until cancelled. Cancel any time in your store account settings."
-    }
-    PlanPeriod.LIFETIME -> "A single payment. No subscription."
+private fun renewalText(plan: SubscriptionPlan?, s: Strings): String = when (plan?.period) {
+    PlanPeriod.MONTHLY -> s.renewsMonthly
+    PlanPeriod.YEARLY -> if (plan.hasIntroOffer) s.renewsYearlyAfterTrial else s.renewsYearly
+    PlanPeriod.LIFETIME -> s.lifetimeNote
     else -> ""
 }

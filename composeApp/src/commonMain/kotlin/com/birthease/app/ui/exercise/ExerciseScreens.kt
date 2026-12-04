@@ -36,9 +36,11 @@ import com.birthease.app.data.analytics.AnalyticsTracker
 import com.birthease.app.data.repository.FeatureAccessRepository
 import com.birthease.app.data.repository.ProfileRepository
 import com.birthease.app.data.seed.ExerciseSeedData
-import com.birthease.app.data.seed.SafetyContent
 import com.birthease.app.domain.model.Exercise
 import com.birthease.app.domain.model.IntervalSegment
+import com.birthease.app.i18n.LocalStrings
+import com.birthease.app.i18n.LocalizationRepository
+import com.birthease.app.i18n.localized
 import com.birthease.app.platform.GuidanceController
 import com.birthease.app.platform.KeepScreenOn
 import com.birthease.app.ui.components.BackTopBar
@@ -72,16 +74,21 @@ class ExerciseDetailViewModel(
     exerciseId: String,
     private val profiles: ProfileRepository,
     access: FeatureAccessRepository,
+    localization: LocalizationRepository,
 ) : ViewModel() {
     private val exercise: Exercise = requireNotNull(ExerciseSeedData.byId(exerciseId)) { "Unknown exercise $exerciseId" }
 
     val state: StateFlow<ExerciseDetailState> =
-        combine(access.access, profiles.profile) { a, p ->
-            ExerciseDetailState(exercise, a.canUse(exercise), exercise.id in p.favoriteExerciseIds)
+        combine(access.access, profiles.profile, localization.strings) { a, p, strings ->
+            ExerciseDetailState(exercise.localized(strings), a.canUse(exercise), exercise.id in p.favoriteExerciseIds)
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
-            ExerciseDetailState(exercise, unlocked = access.access.value.canUse(exercise), favorite = false),
+            ExerciseDetailState(
+                exercise.localized(localization.strings.value),
+                unlocked = access.access.value.canUse(exercise),
+                favorite = false,
+            ),
         )
 
     fun toggleFavorite() = profiles.toggleFavorite(exercise.id)
@@ -97,13 +104,14 @@ fun ExerciseDetailScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val exercise = state.exercise
+    val s = LocalStrings.current
     Scaffold(
         topBar = {
             BackTopBar(exercise.title, onBack) {
                 IconButton(onClick = viewModel::toggleFavorite) {
                     Icon(
                         if (state.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                        contentDescription = if (state.favorite) "Remove from favorites" else "Add to favorites",
+                        contentDescription = if (state.favorite) s.removeFavorite else s.addFavorite,
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -112,9 +120,9 @@ fun ExerciseDetailScreen(
         bottomBar = {
             Column(Modifier.padding(Dimens.ScreenPadding)) {
                 if (state.unlocked) {
-                    PrimaryButton("Start · ${exercise.totalDurationLabel}", onStart)
+                    PrimaryButton(s.startWithDuration(s.exerciseDuration(exercise.totalDurationSeconds)), onStart)
                 } else {
-                    PrimaryButton("Unlock with BirthEase Plus", onUnlock)
+                    PrimaryButton(s.unlockWithPlus, onUnlock)
                 }
             }
         },
@@ -123,41 +131,43 @@ fun ExerciseDetailScreen(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = Dimens.ScreenPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            ExerciseIllustration(exercise.category, exercise.category.displayName)
+            ExerciseIllustration(exercise.category, s.category(exercise.category))
             Text(exercise.summary, style = MaterialTheme.typography.bodyLarge)
             if (exercise.equipment.isNotEmpty() || exercise.requiresPartner) {
                 Text(
-                    buildList {
-                        addAll(exercise.equipment.map { it.displayName })
-                        if (exercise.requiresPartner) add("A birth partner")
-                    }.joinToString(" · ", prefix = "You'll need: "),
+                    s.youllNeed(
+                        buildList {
+                            addAll(exercise.equipment.map(s::equipment))
+                            if (exercise.requiresPartner) add(s.aBirthPartner)
+                        },
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             SectionCard {
-                Text("How to do it", style = MaterialTheme.typography.titleLarge)
+                Text(s.howToDoIt, style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(10.dp))
                 BulletList(exercise.steps, numbered = true)
             }
             SectionCard(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
-                Text("Why it helps during labor", style = MaterialTheme.typography.titleLarge)
+                Text(s.whyItHelpsTitle, style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(8.dp))
                 Text(exercise.whyItHelps, style = MaterialTheme.typography.bodyLarge)
             }
             SectionCard {
-                Text("Safety precautions", style = MaterialTheme.typography.titleLarge)
+                Text(s.safetyPrecautions, style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(10.dp))
                 BulletList(exercise.precautions)
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Stop if you feel pain, dizziness or anything unusual. ${SafetyContent.EMERGENCY_NOTICE}",
+                    "${s.stopIfUnwell} ${s.emergencyNotice}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Text(
-                "Suitable for: " + exercise.stages.joinToString { it.displayName },
+                s.suitableFor(exercise.stages.map(s::stage)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -187,19 +197,28 @@ class ExercisePlayerViewModel(
     private val analytics: AnalyticsTracker,
     private val time: TimeProvider,
     access: FeatureAccessRepository,
+    localization: LocalizationRepository,
 ) : ViewModel() {
-    private val exercise: Exercise = requireNotNull(ExerciseSeedData.byId(exerciseId)) { "Unknown exercise $exerciseId" }
+    private val baseExercise: Exercise = requireNotNull(ExerciseSeedData.byId(exerciseId)) { "Unknown exercise $exerciseId" }
+    private var exercise: Exercise = baseExercise.localized(localization.strings.value)
     private val _state = MutableStateFlow(PlayerState(exercise, voiceAllowed = access.access.value.hasVoiceGuidance))
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
     /** Defense in depth: a locked exercise opened via a deep link refuses to play. */
-    val isAllowed: StateFlow<Boolean> = access.access.map { it.canUse(exercise) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, access.access.value.canUse(exercise))
+    val isAllowed: StateFlow<Boolean> = access.access.map { it.canUse(baseExercise) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, access.access.value.canUse(baseExercise))
 
     private var ticker: Job? = null
 
     init {
         viewModelScope.launch { guidance.prepare() }
+        // Language switched mid-session: re-label the current segment and future cues.
+        viewModelScope.launch {
+            localization.strings.collect { strings ->
+                exercise = baseExercise.localized(strings)
+                _state.update { it.copy(exercise = exercise) }
+            }
+        }
     }
 
     fun toggle() = if (_state.value.isRunning) pause() else start()
@@ -284,6 +303,7 @@ fun ExercisePlayerScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val allowed by viewModel.isAllowed.collectAsStateWithLifecycle()
+    val s = LocalStrings.current
     KeepScreenOn()
     DisposableEffect(Unit) { onDispose { viewModel.pause() } }
 
@@ -294,11 +314,11 @@ fun ExercisePlayerScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (!allowed) {
-                Text("This exercise is part of BirthEase Plus.", style = MaterialTheme.typography.titleMedium)
+                Text(s.lockedExercise, style = MaterialTheme.typography.titleMedium)
                 return@Column
             }
             Text(
-                if (state.isFinished) "Well done" else "Round ${state.round} of ${state.exercise.rounds}",
+                if (state.isFinished) s.wellDone else s.roundOf(state.round, state.exercise.rounds),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.secondary,
             )
@@ -315,19 +335,19 @@ fun ExercisePlayerScreen(
                 }
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    if (state.isFinished) "Take a moment to rest and notice how you feel." else state.segment.voiceCue,
+                    if (state.isFinished) s.restAndNotice else state.segment.voiceCue,
                     style = MaterialTheme.typography.bodyLarge,
                     textAlign = TextAlign.Center,
                 )
             }
             if (state.isFinished) {
-                PrimaryButton("Done", onClose)
-                SecondaryButton("Do it again", viewModel::restart)
+                PrimaryButton(s.done, onClose)
+                SecondaryButton(s.doItAgain, viewModel::restart)
             } else {
-                PrimaryButton(if (state.isRunning) "Pause" else "Start", viewModel::toggle)
+                PrimaryButton(if (state.isRunning) s.pause else s.start, viewModel::toggle)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SecondaryButton("Restart", viewModel::restart, Modifier.weight(1f))
-                    SecondaryButton("Skip", viewModel::skipSegment, Modifier.weight(1f))
+                    SecondaryButton(s.restart, viewModel::restart, Modifier.weight(1f))
+                    SecondaryButton(s.skip, viewModel::skipSegment, Modifier.weight(1f))
                 }
             }
         }

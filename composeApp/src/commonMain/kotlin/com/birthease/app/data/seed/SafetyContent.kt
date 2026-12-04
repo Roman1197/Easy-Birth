@@ -39,6 +39,8 @@ object SafetyContent {
         37..45 to "Practice your favorite labor positions with your partner so you both know them by heart.",
     )
 
-    fun tipForWeek(week: Int): String =
-        dailyTips.firstOrNull { week in it.first }?.second ?: dailyTips.first().second
+    fun tipForWeek(week: Int): String = dailyTips[tipIndexForWeek(week)].second
+
+    /** Index into [dailyTips] (and the translated `Strings.dailyTips`) for a gestational week. */
+    fun tipIndexForWeek(week: Int): Int = dailyTips.indexOfFirst { week in it.first }.takeIf { it >= 0 } ?: 0
 }

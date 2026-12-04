@@ -60,8 +60,6 @@ sealed interface LaborPatternStatus {
 
 object ContractionAnalyzer {
 
-    fun matchedMessage(rule: LaborPatternRule = LaborPatternRule.FIVE_ONE_ONE): String =
-        "Your contractions match the ${rule.name} pattern. Consider calling your midwife or hospital."
 
     /** If nothing has been logged for this long, the pattern is treated as stale. */
     const val STALE_AFTER_MILLIS: Long = 15 * 60_000L
@@ -129,39 +127,5 @@ object ContractionAnalyzer {
         } else {
             LaborPatternStatus.Building(sustained, rule.sustainedMillis)
         }
-    }
-
-    /** Plain-text log for sharing with a doctor, midwife or doula. */
-    fun formatLog(
-        records: List<ContractionRecord>,
-        formatTime: (Long) -> String,
-    ): String {
-        val timings = timings(records)
-        if (timings.isEmpty()) return "No completed contractions logged."
-        val stats = stats(records, lastN = timings.size)
-        return buildString {
-            appendLine("BirthEase — Contraction Log")
-            appendLine("Contractions: ${timings.size}")
-            stats.averageDurationMillis?.let { appendLine("Average duration: ${formatDuration(it)}") }
-            stats.averageIntervalMillis?.let { appendLine("Average frequency: every ${formatDuration(it)}") }
-            appendLine()
-            appendLine("Start      | Duration | Frequency | Intensity")
-            timings.forEach { t ->
-                append(formatTime(t.record.startedAtEpochMillis).padEnd(11))
-                append("| ")
-                append(formatDuration(t.durationMillis).padEnd(9))
-                append("| ")
-                append((t.intervalMillis?.let(::formatDuration) ?: "—").padEnd(10))
-                append("| ")
-                appendLine(t.record.intensity?.displayName ?: "—")
-            }
-        }.trimEnd()
-    }
-
-    fun formatDuration(millis: Long): String {
-        val totalSeconds = (millis / 1000).coerceAtLeast(0)
-        val minutes = totalSeconds / 60
-        val seconds = totalSeconds % 60
-        return if (minutes == 0L) "${seconds}s" else "${minutes}m ${seconds.toString().padStart(2, '0')}s"
     }
 }

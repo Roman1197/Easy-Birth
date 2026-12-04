@@ -29,7 +29,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.intl.Locale
+import androidx.compose.ui.unit.LayoutDirection
 import com.birthease.app.data.repository.ProfileRepository
+import com.birthease.app.i18n.LocalStrings
+import com.birthease.app.i18n.LocalizationRepository
+import com.birthease.app.i18n.Strings
 import com.birthease.app.resources.Res
 import com.birthease.app.resources.ic_timer
 import com.birthease.app.ui.breathing.BreathingScreen
@@ -48,17 +56,39 @@ import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
 import kotlin.reflect.KClass
 
-private data class Tab(val label: String, val route: Any, val routeClass: KClass<*>, val icon: @Composable () -> Painter)
-
-private val tabs = listOf(
-    Tab("Today", Route.Home, Route.Home::class) { rememberVectorPainter(Icons.Filled.Home) },
-    Tab("Library", Route.Library, Route.Library::class) { rememberVectorPainter(Icons.AutoMirrored.Filled.List) },
-    Tab("Breathe", Route.Breathing(), Route.Breathing::class) { rememberVectorPainter(Icons.Filled.Favorite) },
-    Tab("Contractions", Route.ContractionTimer, Route.ContractionTimer::class) { painterResource(Res.drawable.ic_timer) },
+private data class Tab(
+    val label: (Strings) -> String,
+    val route: Any,
+    val routeClass: KClass<*>,
+    val icon: @Composable () -> Painter,
 )
 
+private val tabs = listOf(
+    Tab({ it.tabToday }, Route.Home, Route.Home::class) { rememberVectorPainter(Icons.Filled.Home) },
+    Tab({ it.tabLibrary }, Route.Library, Route.Library::class) { rememberVectorPainter(Icons.AutoMirrored.Filled.List) },
+    Tab({ it.tabBreathe }, Route.Breathing(), Route.Breathing::class) { rememberVectorPainter(Icons.Filled.Favorite) },
+    Tab({ it.tabContractions }, Route.ContractionTimer, Route.ContractionTimer::class) { painterResource(Res.drawable.ic_timer) },
+)
+
+/**
+ * Root: provides the chosen language's [Strings] and layout direction (RTL for Hebrew) to every screen.
+ * The direction is set explicitly so an in-app choice works even when the phone uses another language.
+ */
 @Composable
-fun App(profiles: ProfileRepository = koinInject()) {
+fun App(localization: LocalizationRepository = koinInject()) {
+    val systemLanguage = Locale.current.language
+    LaunchedEffect(systemLanguage) { localization.onSystemLanguageChanged(systemLanguage) }
+    val strings by localization.strings.collectAsStateWithLifecycle()
+    CompositionLocalProvider(
+        LocalStrings provides strings,
+        LocalLayoutDirection provides if (strings.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+    ) {
+        AppContent()
+    }
+}
+
+@Composable
+private fun AppContent(profiles: ProfileRepository = koinInject()) {
     val profile by profiles.profile.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
@@ -161,7 +191,7 @@ private fun BottomBar(navController: NavHostController, destination: NavDestinat
                 selected = destination.isOn(tab.routeClass),
                 onClick = { navController.navigateTab(tab.route) },
                 icon = { Icon(tab.icon(), contentDescription = null) },
-                label = { Text(tab.label) },
+                label = { Text(tab.label(LocalStrings.current)) },
                 colors = if (isLabor) {
                     NavigationBarItemDefaults.colors(
                         unselectedIconColor = MaterialTheme.colorScheme.primary,

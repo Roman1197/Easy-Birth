@@ -20,6 +20,9 @@ kotlin {
         // Required for Compose Multiplatform resources (strings, drawables, audio cues)
         androidResources { enable = true }
 
+        // Runs commonTest on the JVM in CI (task :composeApp:testAndroidHostTest)
+        withHostTestBuilder {}
+
         compilations.configureEach {
             compileTaskProvider.configure {
                 compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }

@@ -38,6 +38,9 @@ import com.birthease.app.data.repository.ProfileRepository
 import com.birthease.app.data.seed.ExerciseSeedData
 import com.birthease.app.data.seed.SafetyContent
 import com.birthease.app.domain.model.Exercise
+import com.birthease.app.i18n.LocalStrings
+import com.birthease.app.i18n.LocalizationRepository
+import com.birthease.app.i18n.localized
 import com.birthease.app.domain.model.GestationalAge
 import com.birthease.app.domain.model.PregnancyStage
 import com.birthease.app.ui.components.PremiumBadge
@@ -54,7 +57,7 @@ data class RoutineItem(val exercise: Exercise, val unlocked: Boolean)
 data class HomeState(
     val gestationalAge: GestationalAge? = null,
     val daysUntilDue: Int? = null,
-    val tip: String = SafetyContent.tipForWeek(0),
+    val tipIndex: Int = 0,
     val routine: List<RoutineItem> = emptyList(),
     val isPremium: Boolean = false,
 ) {
@@ -64,17 +67,18 @@ data class HomeState(
 class HomeViewModel(
     profiles: ProfileRepository,
     access: FeatureAccessRepository,
+    localization: LocalizationRepository,
     time: TimeProvider,
 ) : ViewModel() {
-    val state: StateFlow<HomeState> = combine(profiles.profile, access.access) { profile, accessState ->
+    val state: StateFlow<HomeState> = combine(profiles.profile, access.access, localization.strings) { profile, accessState, strings ->
         val today = time.today()
         val age = profile.gestationalAge(today)
         val stage = age?.trimester?.stage ?: PregnancyStage.SECOND_TRIMESTER
         HomeState(
             gestationalAge = age,
             daysUntilDue = profile.daysUntilDue(today),
-            tip = SafetyContent.tipForWeek(age?.weeks ?: 20),
-            routine = ExerciseSeedData.dailyRoutineFor(stage).map { RoutineItem(it, accessState.canUse(it)) },
+            tipIndex = SafetyContent.tipIndexForWeek(age?.weeks ?: 20),
+            routine = ExerciseSeedData.dailyRoutineFor(stage).map { RoutineItem(it.localized(strings), accessState.canUse(it)) },
             isPremium = accessState.isPremium,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState())
@@ -90,13 +94,14 @@ fun HomeScreen(
     viewModel: HomeViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val s = LocalStrings.current
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Dimens.ScreenPadding),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Today", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-            IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
+            Text(s.todayTitle, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = s.settings) }
         }
 
         LaborSosButton(onLaborMode)
@@ -104,27 +109,19 @@ fun HomeScreen(
         SectionCard(containerColor = MaterialTheme.colorScheme.secondaryContainer) {
             val age = state.gestationalAge
             Text(
-                if (age != null) "Week ${age.weeks} · ${age.trimester.displayName}" else "Your pregnancy",
+                if (age != null) s.weekAndTrimester(age.weeks, age.trimester) else s.yourPregnancy,
                 style = MaterialTheme.typography.titleLarge,
             )
             state.daysUntilDue?.let { days ->
-                Text(
-                    when {
-                        days > 1 -> "$days days until your due date"
-                        days == 1 -> "1 day until your due date"
-                        days == 0 -> "Your due date is today"
-                        else -> "${-days} days past your due date"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Text(s.dueDateLine(days), style = MaterialTheme.typography.bodyMedium)
             }
             Spacer(Modifier.height(12.dp))
-            Text("Today's tip", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
-            Text(state.tip, style = MaterialTheme.typography.bodyLarge)
+            Text(s.todaysTip, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+            Text(s.dailyTips[state.tipIndex], style = MaterialTheme.typography.bodyLarge)
         }
 
         SectionCard {
-            Text("Your ${state.routineMinutes}-minute routine", style = MaterialTheme.typography.titleLarge)
+            Text(s.routineTitle(state.routineMinutes), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(8.dp))
             state.routine.forEach { item ->
                 Row(
@@ -133,10 +130,10 @@ fun HomeScreen(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(item.exercise.title, style = MaterialTheme.typography.titleMedium)
-                        Text(item.exercise.totalDurationLabel, style = MaterialTheme.typography.bodyMedium)
+                        Text(s.exerciseDuration(item.exercise.totalDurationSeconds), style = MaterialTheme.typography.bodyMedium)
                     }
                     if (item.unlocked) {
-                        TextButton(onClick = { onOpenExercise(item.exercise.id) }) { Text("Start") }
+                        TextButton(onClick = { onOpenExercise(item.exercise.id) }) { Text(s.start) }
                     } else {
                         TextButton(onClick = onUnlock) { PremiumBadge() }
                     }
@@ -145,17 +142,14 @@ fun HomeScreen(
         }
 
         SectionCard(onClick = onOpenBreathing) {
-            Text("Calm breathing", style = MaterialTheme.typography.titleLarge)
-            Text("A one-minute Up-Breathing session. In for 4, out for 6.", style = MaterialTheme.typography.bodyMedium)
+            Text(s.calmBreathingTitle, style = MaterialTheme.typography.titleLarge)
+            Text(s.calmBreathingBody, style = MaterialTheme.typography.bodyMedium)
         }
 
         if (!state.isPremium) {
             SectionCard(onClick = onUnlock, containerColor = MaterialTheme.colorScheme.primaryContainer) {
-                Text("Unlock Full Prep", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Birth ball and partner routines, all breathing modes and a voice coach.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Text(s.unlockFullPrep, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(s.unlockFullPrepBody, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -164,12 +158,13 @@ fun HomeScreen(
 /** Always-visible, high-contrast entry to the contraction timer. Never gated. */
 @Composable
 fun LaborSosButton(onClick: () -> Unit) {
+    val s = LocalStrings.current
     Button(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 88.dp)
-            .semantics { contentDescription = "I'm in labor. Open contraction mode." },
+            .semantics { contentDescription = s.laborButtonDescription },
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -177,9 +172,9 @@ fun LaborSosButton(onClick: () -> Unit) {
         shape = MaterialTheme.shapes.large,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("I'm in labor", style = MaterialTheme.typography.headlineSmall)
+            Text(s.laborButtonTitle, style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.width(4.dp))
-            Text("Open Contraction Mode", style = MaterialTheme.typography.bodyLarge)
+            Text(s.laborButtonSubtitle, style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

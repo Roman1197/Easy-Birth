@@ -2,6 +2,7 @@ package com.birthease.app.platform
 
 import com.birthease.app.domain.model.BreathPhaseType
 import com.birthease.app.domain.model.HapticCue
+import com.birthease.app.i18n.LocalizationRepository
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,7 +50,10 @@ class GuidanceController(
     private val sounds: SoundPlayer,
     private val voice: VoiceCoach,
     private val settings: GuidanceSettings,
+    private val localization: LocalizationRepository,
 ) {
+    private fun say(text: String) = voice.speak(text, localization.language.ttsTag)
+
     suspend fun prepare() = sounds.preload()
 
     fun breathPhase(type: BreathPhaseType, haptic: HapticCue, spokenCue: String?, voiceAllowed: Boolean) {
@@ -62,14 +66,14 @@ class GuidanceController(
                 BreathPhaseType.REST -> Unit
             }
         }
-        if (voiceAllowed && prefs.voiceEnabled && spokenCue != null) voice.speak(spokenCue)
+        if (voiceAllowed && prefs.voiceEnabled && spokenCue != null) say(spokenCue)
     }
 
     fun segment(haptic: HapticCue, spokenCue: String, voiceAllowed: Boolean) {
         val prefs = settings.prefs.value
         if (prefs.hapticsEnabled) haptics.play(haptic)
         if (prefs.chimesEnabled) sounds.play(SoundCue.INHALE, volume = 0.4f)
-        if (voiceAllowed && prefs.voiceEnabled) voice.speak(spokenCue)
+        if (voiceAllowed && prefs.voiceEnabled) say(spokenCue)
     }
 
     fun tap(cue: HapticCue = HapticCue.TRANSITION) {

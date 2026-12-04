@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.birthease.app.i18n.LocalStrings
 import com.birthease.app.ui.theme.Dimens
 
 @Composable
@@ -70,7 +71,7 @@ fun BackTopBar(title: String, onBack: () -> Unit, actions: @Composable () -> Uni
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         navigationIcon = {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = LocalStrings.current.back)
             }
         },
         actions = { actions() },
@@ -102,12 +103,12 @@ fun PremiumBadge(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Icon(
             Icons.Filled.Lock,
-            contentDescription = "Plus",
+            contentDescription = LocalStrings.current.plusBadge,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(16.dp),
         )
         Spacer(Modifier.width(4.dp))
-        Text("Plus", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text(LocalStrings.current.plusBadge, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     }
 }
 

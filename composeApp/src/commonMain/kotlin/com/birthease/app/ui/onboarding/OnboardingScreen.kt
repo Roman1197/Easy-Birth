@@ -32,7 +32,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.birthease.app.core.TimeProvider
 import com.birthease.app.data.repository.ProfileRepository
-import com.birthease.app.data.seed.SafetyContent
+import com.birthease.app.i18n.AppLanguage
+import com.birthease.app.i18n.LocalStrings
+import com.birthease.app.i18n.LocalizationRepository
 import com.birthease.app.domain.model.BirthGoal
 import com.birthease.app.domain.model.NotificationPreferences
 import com.birthease.app.domain.model.UserProfile
@@ -60,9 +62,14 @@ data class OnboardingState(
 class OnboardingViewModel(
     private val profiles: ProfileRepository,
     private val time: TimeProvider,
+    private val localization: LocalizationRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(OnboardingState())
     val state: StateFlow<OnboardingState> = _state.asStateFlow()
+
+    val language: StateFlow<AppLanguage?> = localization.preference
+
+    fun setLanguage(language: AppLanguage?) = localization.setPreference(language)
 
     fun acceptDisclaimer() {
         profiles.acceptDisclaimer()
@@ -96,6 +103,8 @@ class OnboardingViewModel(
 @Composable
 fun OnboardingScreen(onFinished: () -> Unit, viewModel: OnboardingViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val languagePreference by viewModel.language.collectAsStateWithLifecycle()
+    val s = LocalStrings.current
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().padding(Dimens.ScreenPadding),
     ) {
@@ -109,7 +118,11 @@ fun OnboardingScreen(onFinished: () -> Unit, viewModel: OnboardingViewModel = ko
         AnimatedContent(targetState = state.step, modifier = Modifier.weight(1f), label = "onboarding") { step ->
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 when (step) {
-                    0 -> DisclaimerStep()
+                    0 -> {
+                        LanguageChips(selected = languagePreference ?: s.language, onSelect = viewModel::setLanguage)
+                        Spacer(Modifier.height(16.dp))
+                        DisclaimerStep()
+                    }
                     1 -> WeekStep(state, viewModel)
                     2 -> GoalStep(state, viewModel)
                     else -> NotificationStep(state, viewModel)
@@ -118,48 +131,64 @@ fun OnboardingScreen(onFinished: () -> Unit, viewModel: OnboardingViewModel = ko
         }
         Spacer(Modifier.height(12.dp))
         when (state.step) {
-            0 -> PrimaryButton(SafetyContent.DISCLAIMER_ACCEPT, viewModel::acceptDisclaimer)
-            state.totalSteps - 1 -> PrimaryButton("Start using BirthEase", {
+            0 -> PrimaryButton(s.disclaimerAccept, viewModel::acceptDisclaimer)
+            state.totalSteps - 1 -> PrimaryButton(s.startUsing, {
                 viewModel.finish()
                 onFinished()
             })
             else -> PrimaryButton(
-                "Continue",
+                s.continueLabel,
                 viewModel::next,
                 enabled = state.step != 2 || state.goal != null,
             )
         }
         if (state.step > 1) {
-            TextButton(onClick = viewModel::back, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Back") }
+            TextButton(onClick = viewModel::back, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(s.back) }
+        }
+    }
+}
+
+@Composable
+private fun LanguageChips(selected: AppLanguage, onSelect: (AppLanguage) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppLanguage.entries.forEach { language ->
+            FilterChip(
+                selected = selected == language,
+                onClick = { onSelect(language) },
+                label = { Text(language.nativeName) },
+                modifier = Modifier.heightIn(min = 48.dp),
+            )
         }
     }
 }
 
 @Composable
 private fun DisclaimerStep() {
-    Text("Welcome to BirthEase", style = MaterialTheme.typography.displaySmall)
+    val s = LocalStrings.current
+    Text(s.welcome, style = MaterialTheme.typography.displaySmall)
     Spacer(Modifier.height(8.dp))
-    Text(SafetyContent.DISCLAIMER_TITLE, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.secondary)
+    Text(s.disclaimerTitle, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.secondary)
     Spacer(Modifier.height(16.dp))
-    Text(SafetyContent.DISCLAIMER_BODY, style = MaterialTheme.typography.bodyLarge)
+    Text(s.disclaimerBody, style = MaterialTheme.typography.bodyLarge)
     Spacer(Modifier.height(20.dp))
     SectionCard {
-        Text("Stop and contact your provider if you notice:", style = MaterialTheme.typography.titleMedium)
+        Text(s.warningSignsIntro, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(10.dp))
-        BulletList(SafetyContent.warningSigns)
+        BulletList(s.warningSigns)
         Spacer(Modifier.height(10.dp))
-        Text(SafetyContent.EMERGENCY_NOTICE, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        Text(s.emergencyNotice, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
     }
 }
 
 @Composable
 private fun WeekStep(state: OnboardingState, vm: OnboardingViewModel) {
-    Text("How far along are you?", style = MaterialTheme.typography.headlineMedium)
+    val s = LocalStrings.current
+    Text(s.weekQuestion, style = MaterialTheme.typography.headlineMedium)
     Spacer(Modifier.height(8.dp))
-    Text("We use this to suggest routines that suit your trimester.", style = MaterialTheme.typography.bodyLarge)
+    Text(s.weekExplain, style = MaterialTheme.typography.bodyLarge)
     Spacer(Modifier.height(32.dp))
     Text(
-        if (state.weekUnknown) "Not sure yet" else "Week ${state.week}",
+        if (state.weekUnknown) s.weekNotSure else s.weekLabel(state.week),
         style = MaterialTheme.typography.displaySmall,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.fillMaxWidth(),
@@ -175,13 +204,14 @@ private fun WeekStep(state: OnboardingState, vm: OnboardingViewModel) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Switch(checked = state.weekUnknown, onCheckedChange = vm::setWeekUnknown)
         Spacer(Modifier.padding(6.dp))
-        Text("I'd rather not say / I'm not sure", style = MaterialTheme.typography.bodyLarge)
+        Text(s.weekPreferNot, style = MaterialTheme.typography.bodyLarge)
     }
 }
 
 @Composable
 private fun GoalStep(state: OnboardingState, vm: OnboardingViewModel) {
-    Text("What's your main goal?", style = MaterialTheme.typography.headlineMedium)
+    val s = LocalStrings.current
+    Text(s.goalQuestion, style = MaterialTheme.typography.headlineMedium)
     Spacer(Modifier.height(20.dp))
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.CardSpacing)) {
         BirthGoal.entries.forEach { goal ->
@@ -194,8 +224,8 @@ private fun GoalStep(state: OnboardingState, vm: OnboardingViewModel) {
                     RadioButton(selected = selected, onClick = null)
                     Spacer(Modifier.padding(6.dp))
                     Column {
-                        Text(goal.displayName, style = MaterialTheme.typography.titleMedium)
-                        Text(goal.description, style = MaterialTheme.typography.bodyMedium)
+                        Text(s.goal(goal), style = MaterialTheme.typography.titleMedium)
+                        Text(s.goalDescription(goal), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
@@ -205,19 +235,20 @@ private fun GoalStep(state: OnboardingState, vm: OnboardingViewModel) {
 
 @Composable
 private fun NotificationStep(state: OnboardingState, vm: OnboardingViewModel) {
-    Text("Gentle reminders", style = MaterialTheme.typography.headlineMedium)
+    val s = LocalStrings.current
+    Text(s.remindersTitle, style = MaterialTheme.typography.headlineMedium)
     Spacer(Modifier.height(8.dp))
-    Text("A short daily nudge for your 10-minute routine. You can change this any time.", style = MaterialTheme.typography.bodyLarge)
+    Text(s.remindersBody, style = MaterialTheme.typography.bodyLarge)
     Spacer(Modifier.height(24.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Switch(checked = state.dailyReminder, onCheckedChange = vm::setDailyReminder)
         Spacer(Modifier.padding(6.dp))
-        Text("Daily routine reminder", style = MaterialTheme.typography.titleMedium)
+        Text(s.dailyReminder, style = MaterialTheme.typography.titleMedium)
     }
     if (state.dailyReminder) {
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(9 to "Morning", 13 to "Afternoon", 19 to "Evening").forEach { (hour, label) ->
+            listOf(9 to s.morning, 13 to s.afternoon, 19 to s.evening).forEach { (hour, label) ->
                 FilterChip(
                     selected = state.reminderHour == hour,
                     onClick = { vm.setReminderHour(hour) },

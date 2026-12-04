@@ -49,6 +49,10 @@ import com.birthease.app.data.seed.BreathingSeedData
 import com.birthease.app.domain.model.BreathPhase
 import com.birthease.app.domain.model.BreathingPattern
 import com.birthease.app.domain.model.BreathingTechnique
+import com.birthease.app.i18n.LocalStrings
+import com.birthease.app.i18n.LocalizationRepository
+import com.birthease.app.i18n.Strings
+import com.birthease.app.i18n.localized
 import com.birthease.app.platform.GuidanceController
 import com.birthease.app.platform.KeepScreenOn
 import com.birthease.app.ui.components.PremiumBadge
@@ -93,14 +97,20 @@ class BreathingViewModel(
     private val guidance: GuidanceController,
     private val analytics: AnalyticsTracker,
     private val access: FeatureAccessRepository,
+    private val localization: LocalizationRepository,
 ) : ViewModel() {
 
     private val session = MutableStateFlow(
         BreathingSession(BreathingSeedData.byId(initialPatternId) ?: BreathingSeedData.upBreathing),
     )
 
-    val state: StateFlow<BreathingUiState> = combine(session, access.access) { s, a -> uiState(s, a) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), uiState(session.value, access.access.value))
+    val state: StateFlow<BreathingUiState> =
+        combine(session, access.access, localization.strings) { s, a, strings -> uiState(s, a, strings) }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5_000),
+                uiState(session.value, access.access.value, localization.strings.value),
+            )
 
     private var loop: Job? = null
 
@@ -108,15 +118,17 @@ class BreathingViewModel(
         viewModelScope.launch { guidance.prepare() }
     }
 
-    private fun uiState(s: BreathingSession, a: AccessState) = BreathingUiState(
-        session = s,
-        patterns = BreathingSeedData.all.map { it to a.canUse(it) },
+    /** Session keeps the seed pattern (stable ids); text is localized for display only. */
+    private fun uiState(s: BreathingSession, a: AccessState, strings: Strings) = BreathingUiState(
+        session = s.copy(pattern = s.pattern.localized(strings)),
+        patterns = BreathingSeedData.all.map { it.localized(strings) to a.canUse(it) },
         unlocked = a.canUse(s.pattern),
     )
 
     fun selectPattern(pattern: BreathingPattern) {
         stop()
-        session.update { BreathingSession(pattern, eyesClosed = it.eyesClosed) }
+        val seed = BreathingSeedData.byId(pattern.id) ?: return
+        session.update { BreathingSession(seed, eyesClosed = it.eyesClosed) }
     }
 
     fun setEyesClosed(enabled: Boolean) = session.update { it.copy(eyesClosed = enabled) }
@@ -135,7 +147,9 @@ class BreathingViewModel(
             while (cycle < totalCycles) {
                 pattern.phases.forEachIndexed { index, phase ->
                     session.update { it.copy(cycle = cycle, phaseIndex = index) }
-                    guidance.breathPhase(phase.type, phase.haptic, phase.cue, voiceAllowed = a.hasVoiceGuidance)
+                    // Look up the cue at speak time so a language switch applies on the next phase.
+                    val cue = pattern.localized(localization.strings.value).phases[index].cue
+                    guidance.breathPhase(phase.type, phase.haptic, cue, voiceAllowed = a.hasVoiceGuidance)
                     delay(phase.durationMillis)
                 }
                 cycle++
@@ -173,6 +187,7 @@ fun BreathingScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val session = state.session
+    val s = LocalStrings.current
     if (session.isRunning) KeepScreenOn()
     DisposableEffect(Unit) { onDispose { viewModel.stop() } }
 
@@ -188,7 +203,7 @@ fun BreathingScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (!eyesClosedActive) {
-            Text("Labor Breathing", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.fillMaxWidth())
+            Text(s.breathingTitle, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -198,7 +213,7 @@ fun BreathingScreen(
                     FilterChip(
                         selected = pattern.id == session.pattern.id,
                         onClick = { viewModel.selectPattern(pattern) },
-                        label = { Text(if (unlocked) pattern.title else "${pattern.title} · Plus") },
+                        label = { Text(if (unlocked) pattern.title else s.lockedPatternChip(pattern.title)) },
                         modifier = Modifier.heightIn(min = 48.dp),
                     )
                 }
@@ -210,7 +225,7 @@ fun BreathingScreen(
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             BreathingCircle(session, dimmed = eyesClosedActive)
             Text(
-                text = session.phase?.cue ?: if (state.unlocked) "Tap start when you're ready" else "",
+                text = session.phase?.cue ?: if (state.unlocked) s.tapStartWhenReady else "",
                 style = MaterialTheme.typography.titleLarge,
                 color = if (eyesClosedActive) Color(0xFF8A8278) else MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,
@@ -227,7 +242,7 @@ fun BreathingScreen(
                 Text(session.pattern.description, style = MaterialTheme.typography.bodyMedium)
             }
             Spacer(Modifier.height(12.dp))
-            PrimaryButton("Unlock all breathing modes", onUnlock)
+            PrimaryButton(s.unlockAllBreathing, onUnlock)
             return@Column
         }
 
@@ -240,8 +255,8 @@ fun BreathingScreen(
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Eyes-closed mode", style = MaterialTheme.typography.titleMedium)
-                    Text("Dark screen. Follow vibrations and chimes.", style = MaterialTheme.typography.bodyMedium)
+                    Text(s.eyesClosedTitle, style = MaterialTheme.typography.titleMedium)
+                    Text(s.eyesClosedBody, style = MaterialTheme.typography.bodyMedium)
                 }
                 Switch(checked = session.eyesClosed, onCheckedChange = viewModel::setEyesClosed)
             }
@@ -250,14 +265,14 @@ fun BreathingScreen(
 
         if (eyesClosedActive) {
             TextButton(onClick = viewModel::stop, modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp)) {
-                Text("Tap to stop", color = Color(0xFF8A8278), style = MaterialTheme.typography.titleMedium)
+                Text(s.tapToStop, color = Color(0xFF8A8278), style = MaterialTheme.typography.titleMedium)
             }
         } else {
             PrimaryButton(
                 text = when {
-                    session.isRunning -> "Stop"
-                    session.isPerContraction -> "Start wave (contraction starting)"
-                    else -> "Start"
+                    session.isRunning -> s.stop
+                    session.isPerContraction -> s.startWave
+                    else -> s.start
                 },
                 onClick = viewModel::toggle,
             )

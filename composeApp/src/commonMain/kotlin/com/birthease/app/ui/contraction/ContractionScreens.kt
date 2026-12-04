@@ -54,6 +54,11 @@ import com.birthease.app.domain.contraction.LaborPatternRule
 import com.birthease.app.domain.contraction.LaborPatternStatus
 import com.birthease.app.domain.model.ContractionRecord
 import com.birthease.app.domain.model.HapticCue
+import com.birthease.app.i18n.LocalStrings
+import com.birthease.app.i18n.LocalizationRepository
+import com.birthease.app.i18n.formatContractionLog
+import com.birthease.app.i18n.formatDateTime
+import com.birthease.app.i18n.formatTimeOfDay
 import com.birthease.app.platform.GuidanceController
 import com.birthease.app.platform.KeepScreenOn
 import com.birthease.app.platform.ShareService
@@ -72,20 +77,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
-import kotlin.time.Instant
 import org.koin.compose.viewmodel.koinViewModel
-
-fun formatTimeOfDay(epochMillis: Long): String {
-    val t = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault())
-    return "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
-}
-
-fun formatDate(epochMillis: Long): String {
-    val t = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault())
-    return "${t.date} ${formatTimeOfDay(epochMillis)}"
-}
 
 // ---------------------------------------------------------------- Timer
 
@@ -106,6 +98,7 @@ class ContractionTimerViewModel(
     private val analytics: AnalyticsTracker,
     private val time: TimeProvider,
     access: FeatureAccessRepository,
+    private val localization: LocalizationRepository,
 ) : ViewModel() {
 
     private val rule = LaborPatternRule.FIVE_ONE_ONE
@@ -156,7 +149,8 @@ class ContractionTimerViewModel(
     /** Sharing the current labor session is always free; it is what the midwife needs right now. */
     fun shareCurrentSession() {
         val records = state.value.sessionTimings.map { it.record }
-        share.shareText("Contraction log", ContractionAnalyzer.formatLog(records, ::formatTimeOfDay))
+        val strings = localization.strings.value
+        share.shareText(strings.logSubject, formatContractionLog(records, strings))
     }
 }
 
@@ -167,6 +161,7 @@ fun ContractionTimerScreen(
     viewModel: ContractionTimerViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val s = LocalStrings.current
     KeepScreenOn()
     val running = state.active != null
     val buttonColor by animateColorAsState(
@@ -184,9 +179,9 @@ fun ContractionTimerScreen(
     ) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Wave Tracker", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                Text(s.waveTracker, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
                 IconButton(onClick = viewModel::shareCurrentSession, enabled = state.sessionTimings.isNotEmpty()) {
-                    Icon(Icons.Filled.Share, contentDescription = "Share contraction log")
+                    Icon(Icons.Filled.Share, contentDescription = s.shareLog)
                 }
             }
         }
@@ -198,16 +193,16 @@ fun ContractionTimerScreen(
                 onClick = viewModel::toggle,
                 modifier = Modifier
                     .size(240.dp)
-                    .semantics { contentDescription = if (running) "Stop contraction" else "Start contraction" },
+                    .semantics { contentDescription = if (running) s.stopContraction else s.startContraction },
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = buttonColor),
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        if (running) "Stop" else "Start",
+                        if (running) s.stop else s.start,
                         style = MaterialTheme.typography.displaySmall,
                     )
-                    Text("contraction", style = MaterialTheme.typography.titleMedium)
+                    Text(s.contractionWord, style = MaterialTheme.typography.titleMedium)
                     if (running) {
                         Spacer(Modifier.height(8.dp))
                         Text(formatClock(state.elapsedSeconds), style = MaterialTheme.typography.headlineMedium)
@@ -219,9 +214,9 @@ fun ContractionTimerScreen(
         item {
             Text(
                 when {
-                    running -> "Breathe slowly. Tap stop when the wave fades."
-                    state.secondsSinceLastStart != null -> "Last one started ${formatClock(state.secondsSinceLastStart!!)} ago"
-                    else -> "Tap start when a contraction begins."
+                    running -> s.breatheSlowlyTapStop
+                    state.secondsSinceLastStart != null -> s.lastStartedAgo(formatClock(state.secondsSinceLastStart!!))
+                    else -> s.tapStartWhenBegins
                 },
                 style = MaterialTheme.typography.bodyLarge,
             )
@@ -229,34 +224,34 @@ fun ContractionTimerScreen(
 
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatTile("Avg duration", state.stats.averageDurationMillis?.let(ContractionAnalyzer::formatDuration) ?: "—", Modifier.weight(1f))
-                StatTile("Avg frequency", state.stats.averageIntervalMillis?.let(ContractionAnalyzer::formatDuration) ?: "—", Modifier.weight(1f))
+                StatTile(s.avgDuration, state.stats.averageDurationMillis?.let(s::duration) ?: "—", Modifier.weight(1f))
+                StatTile(s.avgFrequency, state.stats.averageIntervalMillis?.let(s::duration) ?: "—", Modifier.weight(1f))
             }
         }
 
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(onClick = onBreathe, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("Breathe with me") }
-                TextButton(onClick = onOpenHistory, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("Full history") }
+                TextButton(onClick = onBreathe, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text(s.breatheWithMe) }
+                TextButton(onClick = onOpenHistory, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text(s.fullHistory) }
             }
         }
 
         if (state.sessionTimings.isNotEmpty()) {
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    Text("Start", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                    Text("Duration", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                    Text("Frequency", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                    Text(s.columnStart, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                    Text(s.columnDuration, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                    Text(s.columnFrequency, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                     Spacer(Modifier.size(48.dp))
                 }
             }
             items(state.sessionTimings, key = { it.record.id }) { timing ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(formatTimeOfDay(timing.record.startedAtEpochMillis), modifier = Modifier.weight(1f))
-                    Text(ContractionAnalyzer.formatDuration(timing.durationMillis), modifier = Modifier.weight(1f))
-                    Text(timing.intervalMillis?.let(ContractionAnalyzer::formatDuration) ?: "—", modifier = Modifier.weight(1f))
+                    Text(s.duration(timing.durationMillis), modifier = Modifier.weight(1f))
+                    Text(timing.intervalMillis?.let(s::duration) ?: "—", modifier = Modifier.weight(1f))
                     IconButton(onClick = { pendingDelete = timing.record.id }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete this contraction", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(Icons.Filled.Delete, contentDescription = s.deleteContraction, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -266,15 +261,15 @@ fun ContractionTimerScreen(
     pendingDelete?.let { id ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete this contraction?") },
-            text = { Text("Use this if you tapped by mistake.") },
+            title = { Text(s.deleteContractionTitle) },
+            text = { Text(s.deleteContractionBody) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.delete(id)
                     pendingDelete = null
-                }) { Text("Delete") }
+                }) { Text(s.delete) }
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Keep") } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text(s.keep) } },
         )
     }
 }
@@ -289,23 +284,20 @@ private fun StatTile(label: String, value: String, modifier: Modifier = Modifier
 
 @Composable
 private fun PatternBanner(status: LaborPatternStatus) {
+    val s = LocalStrings.current
     when (status) {
         is LaborPatternStatus.Matched -> SectionCard(containerColor = BirthEaseColors.Attention.copy(alpha = 0.22f)) {
-            Text(ContractionAnalyzer.matchedMessage(status.rule), style = MaterialTheme.typography.titleMedium)
+            Text(s.patternMatched(status.rule), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
-            Text(
-                "Follow your provider's instructions—they may want you to call sooner or later. " +
-                    "Call right away if your water breaks, you're bleeding, or your baby moves less.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            Text(s.patternMatchedFollowUp, style = MaterialTheme.typography.bodyMedium)
         }
         is LaborPatternStatus.Building -> SectionCard(containerColor = BirthEaseColors.Calm.copy(alpha = 0.18f)) {
-            Text("Contractions are close and regular", style = MaterialTheme.typography.titleMedium)
+            Text(s.patternBuildingTitle, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             LinearProgressIndicator(progress = { status.progress }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(6.dp))
             Text(
-                "Sustained for ${status.sustainedMillis / 60_000} of 60 minutes.",
+                s.patternBuildingProgress(status.sustainedMillis / 60_000, (status.requiredMillis / 60_000).toInt()),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -327,6 +319,7 @@ class ContractionHistoryViewModel(
     private val share: ShareService,
     private val time: TimeProvider,
     access: FeatureAccessRepository,
+    private val localization: LocalizationRepository,
 ) : ViewModel() {
 
     val state: StateFlow<HistoryState> = access.access.flatMapLatest { a ->
@@ -342,17 +335,20 @@ class ContractionHistoryViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryState())
 
     fun export(session: SessionGroup) {
+        val strings = localization.strings.value
         share.shareText(
-            "Contraction log ${formatDate(session.startedAt)}",
-            ContractionAnalyzer.formatLog(session.records) { formatDate(it) },
+            strings.sessionShareSubject(formatDateTime(session.startedAt, strings)),
+            formatContractionLog(session.records, strings) { formatDateTime(it, strings) },
         )
     }
 
     fun exportAll() {
-        val text = state.value.sessions.joinToString("\n\n") { s ->
-            "Session starting ${formatDate(s.startedAt)}\n" + ContractionAnalyzer.formatLog(s.records, ::formatTimeOfDay)
+        val strings = localization.strings.value
+        val text = state.value.sessions.joinToString("\n\n") { session ->
+            strings.sessionHeader(formatDateTime(session.startedAt, strings)) + "\n" +
+                formatContractionLog(session.records, strings)
         }
-        share.shareText("BirthEase contraction history", text)
+        share.shareText(strings.historyShareSubject, text)
     }
 }
 
@@ -363,11 +359,12 @@ fun ContractionHistoryScreen(
     viewModel: ContractionHistoryViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val s = LocalStrings.current
     Scaffold(
         topBar = {
-            BackTopBar("Contraction history", onBack) {
+            BackTopBar(s.historyTitle, onBack) {
                 if (state.isPremium && state.sessions.isNotEmpty()) {
-                    IconButton(onClick = viewModel::exportAll) { Icon(Icons.Filled.Share, contentDescription = "Export all") }
+                    IconButton(onClick = viewModel::exportAll) { Icon(Icons.Filled.Share, contentDescription = s.exportAll) }
                 }
             }
         },
@@ -380,34 +377,33 @@ fun ContractionHistoryScreen(
             if (!state.isPremium) {
                 item {
                     SectionCard(containerColor = MaterialTheme.colorScheme.primaryContainer) {
-                        Text("Showing the last 24 hours", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Everything you log is kept. BirthEase Plus shows your full history and the doctor export.",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                        Text(s.last24hTitle, style = MaterialTheme.typography.titleMedium)
+                        Text(s.last24hBody, style = MaterialTheme.typography.bodyMedium)
                         Spacer(Modifier.height(10.dp))
-                        PrimaryButton("See BirthEase Plus", onUnlock)
+                        PrimaryButton(s.seePlus, onUnlock)
                     }
                 }
             }
             if (state.sessions.isEmpty()) {
-                item { Text("No contractions logged yet.", style = MaterialTheme.typography.bodyLarge) }
+                item { Text(s.noContractions, style = MaterialTheme.typography.bodyLarge) }
             }
             items(state.sessions, key = { it.sessionId }) { session ->
                 val stats = ContractionAnalyzer.stats(session.records, lastN = session.records.size)
                 SectionCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(formatDate(session.startedAt), style = MaterialTheme.typography.titleMedium)
+                            Text(formatDateTime(session.startedAt, s), style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "${session.records.size} contractions · avg " +
-                                    (stats.averageDurationMillis?.let(ContractionAnalyzer::formatDuration) ?: "—") +
-                                    " every " + (stats.averageIntervalMillis?.let(ContractionAnalyzer::formatDuration) ?: "—"),
+                                s.sessionSummary(
+                                    session.records.size,
+                                    stats.averageDurationMillis?.let(s::duration) ?: "—",
+                                    stats.averageIntervalMillis?.let(s::duration) ?: "—",
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
                         IconButton(onClick = { viewModel.export(session) }) {
-                            Icon(Icons.Filled.Share, contentDescription = "Share this session", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Filled.Share, contentDescription = s.shareSession, tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }

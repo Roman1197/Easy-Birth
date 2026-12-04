@@ -37,6 +37,7 @@ import org.koin.core.context.startKoin
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
 import com.birthease.app.platform.GuidanceController
+import com.birthease.app.i18n.LocalizationRepository
 import com.birthease.app.platform.GuidanceSettings
 import com.birthease.app.ui.breathing.BreathingViewModel
 import com.birthease.app.ui.contraction.ContractionHistoryViewModel
@@ -84,20 +85,21 @@ fun dataModule(config: AppConfig): Module = module {
 
     // Guidance (platform engines come from platformModule)
     single { GuidanceSettings(get()) }
-    single { GuidanceController(get(), get(), get(), get()) }
+    single { GuidanceController(get(), get(), get(), get(), get()) }
+    single { LocalizationRepository(get()) }
 }
 
 fun viewModelModule(): Module = module {
-    viewModel { OnboardingViewModel(get(), get()) }
-    viewModel { HomeViewModel(get(), get(), get()) }
-    viewModel { LibraryViewModel(get(), get()) }
-    viewModel { params -> ExerciseDetailViewModel(params.get(), get(), get()) }
-    viewModel { params -> ExercisePlayerViewModel(params.get(), get(), get(), get(), get()) }
-    viewModel { params -> BreathingViewModel(params.get(), get(), get(), get()) }
-    viewModel { ContractionTimerViewModel(get(), get(), get(), get(), get(), get()) }
-    viewModel { ContractionHistoryViewModel(get(), get(), get(), get()) }
+    viewModel { OnboardingViewModel(get(), get(), get()) }
+    viewModel { HomeViewModel(get(), get(), get(), get()) }
+    viewModel { LibraryViewModel(get(), get(), get()) }
+    viewModel { params -> ExerciseDetailViewModel(params.get(), get(), get(), get()) }
+    viewModel { params -> ExercisePlayerViewModel(params.get(), get(), get(), get(), get(), get()) }
+    viewModel { params -> BreathingViewModel(params.get(), get(), get(), get(), get()) }
+    viewModel { ContractionTimerViewModel(get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { ContractionHistoryViewModel(get(), get(), get(), get(), get()) }
     viewModel { params -> PaywallViewModel(params.get(), get(), get(), get()) }
-    viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }
 }
 
 /**

@@ -42,6 +42,14 @@ BirthEase/
 5. ✅ Compose UI: onboarding, navigation and bottom bar, Home, Library, exercise detail and player, Breathing visualizer, Contraction timer and history, Paywall, Settings
 6. ✅ Setup guide: see [SETUP.md](SETUP.md)
 
+## Languages
+
+The app is fully translated into **English, עברית (Hebrew, right-to-left) and Русский (Russian)**.
+That covers every screen, all exercise and breathing content, the safety text, the shared contraction log and the spoken voice coach.
+The language follows the phone, or can be chosen on the first screen and in Settings.
+All strings live in `composeApp/src/commonMain/kotlin/com/birthease/app/i18n/`. `Strings` is an interface, so a
+missing translation fails the build, and `LocalizationTest` checks that every content item is translated.
+
 ## Free vs. premium
 
 Free (emergency tools are never paywalled): the contraction timer, Up-Breathing, Cat-Cow,

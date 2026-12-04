@@ -119,13 +119,15 @@ class IosVoiceCoach : VoiceCoach {
 
     private val synthesizer = AVSpeechSynthesizer()
 
-    override fun speak(text: String) {
+    override fun speak(text: String, languageTag: String) {
+        // No installed voice for this language: skip rather than read Hebrew/Russian with an English voice.
+        val voice = AVSpeechSynthesisVoice.voiceWithLanguage(languageTag) ?: return
         activatePlaybackSession()
         synthesizer.stopSpeakingAtBoundary(AVSpeechBoundary.AVSpeechBoundaryImmediate)
         val utterance = AVSpeechUtterance.speechUtteranceWithString(text).apply {
             rate = AVSpeechUtteranceDefaultSpeechRate * 0.85f
             pitchMultiplier = 0.95f
-            voice = AVSpeechSynthesisVoice.voiceWithLanguage("en-US")
+            this.voice = voice
         }
         synthesizer.speakUtterance(utterance)
     }

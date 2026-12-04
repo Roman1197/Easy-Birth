@@ -41,16 +41,20 @@ data class SubscriptionState(
     val isLoading: Boolean = true,
 )
 
+/** Outcomes carry no user-facing text; the UI shows localized messages. [detail] is for logs only. */
 sealed interface PurchaseOutcome {
     data object Success : PurchaseOutcome
     data object Cancelled : PurchaseOutcome
-    data class Failed(val message: String) : PurchaseOutcome
+    /** Billing not configured, or the selected plan is no longer offered. */
+    data object Unavailable : PurchaseOutcome
+    data class Failed(val detail: String) : PurchaseOutcome
 }
 
 sealed interface RestoreOutcome {
     data object Restored : RestoreOutcome
     data object NothingToRestore : RestoreOutcome
-    data class Failed(val message: String) : RestoreOutcome
+    data object Unavailable : RestoreOutcome
+    data class Failed(val detail: String) : RestoreOutcome
 }
 
 /**
@@ -123,8 +127,8 @@ class RevenueCatSubscriptionRepository(
     }
 
     override suspend fun purchase(packageId: String): PurchaseOutcome {
-        if (!Purchases.isConfigured) return PurchaseOutcome.Failed("Purchases are not available in this build.")
-        val pkg = findPackage(packageId) ?: return PurchaseOutcome.Failed("This plan is not available right now.")
+        if (!Purchases.isConfigured) return PurchaseOutcome.Unavailable
+        val pkg = findPackage(packageId) ?: return PurchaseOutcome.Unavailable
         return try {
             val result = Purchases.sharedInstance.awaitPurchase(pkg)
             update(result.customerInfo)
@@ -140,7 +144,7 @@ class RevenueCatSubscriptionRepository(
     }
 
     override suspend fun restore(): RestoreOutcome = if (!Purchases.isConfigured) {
-        RestoreOutcome.Failed("Purchases are not available in this build.")
+        RestoreOutcome.Unavailable
     } else try {
         val info = Purchases.sharedInstance.awaitRestore()
         update(info)

@@ -32,7 +32,11 @@ interface SoundPlayer {
  * Both are configured to keep playing with the screen dimmed during a session.
  */
 interface VoiceCoach {
-    fun speak(text: String)
+    /**
+     * Speaks [text] with a voice for [languageTag] (e.g. "he-IL"). If the device has no voice for that
+     * language the cue is skipped rather than read with the wrong accent; haptics and chimes still guide.
+     */
+    fun speak(text: String, languageTag: String)
     fun stop()
     fun shutdown()
 }

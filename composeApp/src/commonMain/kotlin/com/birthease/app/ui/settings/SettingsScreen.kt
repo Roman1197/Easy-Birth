@@ -36,13 +36,15 @@ import com.birthease.app.data.repository.RestoreOutcome
 import com.birthease.app.data.repository.SubscriptionRepository
 import com.birthease.app.data.repository.SyncRepository
 import com.birthease.app.data.repository.SyncStatus
-import com.birthease.app.data.seed.SafetyContent
 import com.birthease.app.domain.model.ThemePreference
 import com.birthease.app.platform.GuidancePreferences
 import com.birthease.app.platform.GuidanceSettings
 import com.birthease.app.ui.components.BackTopBar
 import com.birthease.app.ui.components.SectionCard
-import com.birthease.app.ui.contraction.formatTimeOfDay
+import com.birthease.app.i18n.AppLanguage
+import com.birthease.app.i18n.LocalStrings
+import com.birthease.app.i18n.LocalizationRepository
+import com.birthease.app.i18n.formatTimeOfDay
 import com.birthease.app.ui.theme.Dimens
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -55,6 +57,7 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 data class SettingsState(
+    val languagePreference: AppLanguage? = null,
     val theme: ThemePreference = ThemePreference.SYSTEM,
     val guidance: GuidancePreferences = GuidancePreferences(),
     val isPremium: Boolean = false,
@@ -67,6 +70,7 @@ class SettingsViewModel(
     private val guidanceSettings: GuidanceSettings,
     private val subscriptions: SubscriptionRepository,
     private val sync: SyncRepository,
+    private val localization: LocalizationRepository,
     auth: AuthRepository,
     access: FeatureAccessRepository,
 ) : ViewModel() {
@@ -74,15 +78,18 @@ class SettingsViewModel(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    private data class Base(val theme: ThemePreference, val guidance: GuidancePreferences, val isPremium: Boolean)
+
     val state: StateFlow<SettingsState> = combine(
-        profiles.profile,
-        guidanceSettings.prefs,
-        access.access,
+        combine(profiles.profile, guidanceSettings.prefs, access.access) { p, g, a -> Base(p.themePreference, g, a.isPremium) },
         auth.currentUser,
         sync.status,
-    ) { profile, guidance, a, user, syncStatus ->
-        SettingsState(profile.themePreference, guidance, a.isPremium, user?.isAnonymous ?: true, syncStatus)
+        localization.preference,
+    ) { base, user, syncStatus, language ->
+        SettingsState(language, base.theme, base.guidance, base.isPremium, user?.isAnonymous ?: true, syncStatus)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsState())
+
+    fun setLanguage(language: AppLanguage?) = localization.setPreference(language)
 
     fun setTheme(theme: ThemePreference) = profiles.update { it.copy(themePreference = theme) }
     fun setHaptics(on: Boolean) = guidanceSettings.update { it.copy(hapticsEnabled = on) }
@@ -95,10 +102,12 @@ class SettingsViewModel(
 
     fun restore() {
         viewModelScope.launch {
-            _message.value = when (val outcome = subscriptions.restore()) {
-                RestoreOutcome.Restored -> "BirthEase Plus restored."
-                RestoreOutcome.NothingToRestore -> "No previous purchases were found."
-                is RestoreOutcome.Failed -> outcome.message
+            val s = localization.strings.value
+            _message.value = when (subscriptions.restore()) {
+                RestoreOutcome.Restored -> s.plusRestored
+                RestoreOutcome.NothingToRestore -> s.noPurchasesFound
+                RestoreOutcome.Unavailable -> s.purchasesUnavailable
+                is RestoreOutcome.Failed -> s.storeUnreachable
             }
         }
     }
@@ -114,18 +123,37 @@ fun SettingsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
+    val s = LocalStrings.current
 
-    Scaffold(topBar = { BackTopBar("Settings", onBack) }) { padding ->
+    Scaffold(topBar = { BackTopBar(s.settings, onBack) }) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(Dimens.ScreenPadding),
             verticalArrangement = Arrangement.spacedBy(Dimens.CardSpacing),
         ) {
             SectionCard {
-                Text("Display", style = MaterialTheme.typography.titleLarge)
+                Text(s.languageTitle, style = MaterialTheme.typography.titleLarge)
+                (listOf<Pair<AppLanguage?, String>>(null to s.languageSystem) + AppLanguage.entries.map { it to it.nativeName })
+                    .forEach { (language, label) ->
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                .selectable(state.languagePreference == language, role = Role.RadioButton) {
+                                    viewModel.setLanguage(language)
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = state.languagePreference == language, onClick = null)
+                            Spacer(Modifier.padding(6.dp))
+                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+            }
+
+            SectionCard {
+                Text(s.display, style = MaterialTheme.typography.titleLarge)
                 listOf(
-                    ThemePreference.SYSTEM to "Match my phone",
-                    ThemePreference.LIGHT to "Light",
-                    ThemePreference.LOW_LIGHT_DARK to "Low-Light Labor mode",
+                    ThemePreference.SYSTEM to s.themeSystem,
+                    ThemePreference.LIGHT to s.themeLight,
+                    ThemePreference.LOW_LIGHT_DARK to s.themeLowLight,
                 ).forEach { (theme, label) ->
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 52.dp)
@@ -140,57 +168,54 @@ fun SettingsScreen(
             }
 
             SectionCard {
-                Text("Guidance", style = MaterialTheme.typography.titleLarge)
-                ToggleRow("Vibration cues", state.guidance.hapticsEnabled, viewModel::setHaptics)
-                ToggleRow("Soft chimes", state.guidance.chimesEnabled, viewModel::setChimes)
+                Text(s.guidance, style = MaterialTheme.typography.titleLarge)
+                ToggleRow(s.vibrationCues, state.guidance.hapticsEnabled, viewModel::setHaptics)
+                ToggleRow(s.softChimes, state.guidance.chimesEnabled, viewModel::setChimes)
                 if (state.isPremium) {
-                    ToggleRow("Voice coach", state.guidance.voiceEnabled, viewModel::setVoice)
+                    ToggleRow(s.voiceCoach, state.guidance.voiceEnabled, viewModel::setVoice)
                 } else {
-                    TextButton(onClick = onUnlock, modifier = Modifier.heightIn(min = 48.dp)) { Text("Voice coach · BirthEase Plus") }
+                    TextButton(onClick = onUnlock, modifier = Modifier.heightIn(min = 48.dp)) { Text(s.voiceCoachPlus) }
                 }
             }
 
             SectionCard {
-                Text("Subscription", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    if (state.isPremium) "BirthEase Plus is active." else "You're on the free plan.",
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                if (!state.isPremium) TextButton(onClick = onUnlock, modifier = Modifier.heightIn(min = 48.dp)) { Text("See BirthEase Plus") }
-                TextButton(onClick = viewModel::restore, modifier = Modifier.heightIn(min = 48.dp)) { Text("Restore Purchases") }
+                Text(s.subscription, style = MaterialTheme.typography.titleLarge)
+                Text(if (state.isPremium) s.plusActive else s.freePlan, style = MaterialTheme.typography.bodyLarge)
+                if (!state.isPremium) TextButton(onClick = onUnlock, modifier = Modifier.heightIn(min = 48.dp)) { Text(s.seePlus) }
+                TextButton(onClick = viewModel::restore, modifier = Modifier.heightIn(min = 48.dp)) { Text(s.restorePurchases) }
                 TextButton(onClick = { runCatching { uriHandler.openUri(config.manageSubscriptionsUrl) } }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Manage subscription")
+                    Text(s.manageSubscription)
                 }
                 message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary) }
             }
 
             SectionCard {
-                Text("Backup & sync", style = MaterialTheme.typography.titleLarge)
+                Text(s.backupSync, style = MaterialTheme.typography.titleLarge)
                 Text(
-                    when (val s = state.sync) {
-                        SyncStatus.Idle -> "Waiting to sync."
-                        SyncStatus.Syncing -> "Syncing…"
-                        is SyncStatus.Synced -> "Backed up at ${formatTimeOfDay(s.atEpochMillis)}."
-                        is SyncStatus.Deferred -> "Saved on this phone. Will back up when you're online."
+                    when (val sync = state.sync) {
+                        SyncStatus.Idle -> s.syncIdle
+                        SyncStatus.Syncing -> s.syncing
+                        is SyncStatus.Synced -> s.backedUpAt(formatTimeOfDay(sync.atEpochMillis))
+                        is SyncStatus.Deferred -> s.syncDeferred
                     },
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 if (state.isAnonymous) {
                     Text(
-                        "Your data is backed up privately to this install. Link a Google or Apple account to use it on another phone.",
+                        s.anonymousNote,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = viewModel::syncNow, modifier = Modifier.heightIn(min = 48.dp)) { Text("Sync now") }
+                TextButton(onClick = viewModel::syncNow, modifier = Modifier.heightIn(min = 48.dp)) { Text(s.syncNow) }
             }
 
             SectionCard {
-                Text("Safety & legal", style = MaterialTheme.typography.titleLarge)
+                Text(s.safetyLegal, style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(6.dp))
-                Text(SafetyContent.DISCLAIMER_BODY, style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { runCatching { uriHandler.openUri(config.termsUrl) } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Terms of Service") }
-                TextButton(onClick = { runCatching { uriHandler.openUri(config.privacyUrl) } }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Privacy Policy") }
+                Text(s.disclaimerBody, style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { runCatching { uriHandler.openUri(config.termsUrl) } }, modifier = Modifier.heightIn(min = 48.dp)) { Text(s.termsOfService) }
+                TextButton(onClick = { runCatching { uriHandler.openUri(config.privacyUrl) } }, modifier = Modifier.heightIn(min = 48.dp)) { Text(s.privacyPolicy) }
             }
         }
     }

@@ -105,11 +105,25 @@ Without a key the app still runs: everyone is on the free tier and the paywall s
    ```
    Or in Xcode: *Signing & Capabilities → + Background Modes → Audio, AirPlay, and Picture in Picture*.
 6. Add the **Sign in with Apple** capability if you will add Apple account linking.
+7. **Languages.** The app ships English, Hebrew (RTL) and Russian. Declare them so iOS offers per-app language
+   under *Settings → BirthEase → Language*:
+   ```xml
+   <key>CFBundleLocalizations</key>
+   <array>
+       <string>en</string>
+       <string>he</string>
+       <string>ru</string>
+   </array>
+   ```
+   Spoken guidance uses the system Hebrew/Russian voices. If a voice isn't installed, cues are skipped and
+   haptics and chimes still guide the user. Voices can be added under *Settings → Accessibility → Spoken Content → Voices*.
 
 ## 4. Android project
 
 * `minSdk 26`, `targetSdk 36`. The manifest already declares `INTERNET`, `VIBRATE` and a `singleTop` activity
   (RevenueCat needs this so purchase verification is not cancelled).
+* Languages: `res/xml/locales_config.xml` registers en/he/ru for Android 13+ per-app language settings.
+  Hebrew voice guidance needs a Hebrew text-to-speech voice (Google Speech Services includes one).
 * For release builds, configure signing in `androidApp/build.gradle.kts` or through Play App Signing.
 
 ## 5. Run

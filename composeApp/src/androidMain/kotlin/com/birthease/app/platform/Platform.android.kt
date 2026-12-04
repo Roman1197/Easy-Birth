@@ -113,19 +113,19 @@ class AndroidSoundPlayer(private val context: Context) : SoundPlayer {
 class AndroidVoiceCoach(context: Context) : VoiceCoach {
 
     private var ready = false
-    private var pending: String? = null
+    private var pending: Pair<String, String>? = null
+    private var currentTag: String? = null
 
     private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
         ready = status == TextToSpeech.SUCCESS
         if (ready) {
             configure()
-            pending?.let { speak(it) }
+            pending?.let { (text, tag) -> speak(text, tag) }
             pending = null
         }
     }
 
     private fun configure() {
-        tts.language = Locale.US
         tts.setSpeechRate(0.85f) // calm, unhurried
         tts.setPitch(0.95f)
         tts.setAudioAttributes(
@@ -136,10 +136,19 @@ class AndroidVoiceCoach(context: Context) : VoiceCoach {
         )
     }
 
-    override fun speak(text: String) {
+    override fun speak(text: String, languageTag: String) {
         if (!ready) {
-            pending = text
+            pending = text to languageTag
             return
+        }
+        if (languageTag != currentTag) {
+            val result = tts.setLanguage(Locale.forLanguageTag(languageTag))
+            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                // No voice for this language on the device: stay silent rather than mispronounce.
+                currentTag = null
+                return
+            }
+            currentTag = languageTag
         }
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle.EMPTY, "birthease-cue")
     }
