@@ -1,0 +1,107 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Real Firebase config comes from the GOOGLE_SERVICES_JSON secret. Without it, a placeholder lets
+      # the APK build and run offline (sign-in, sync and Remote Config simply stay inactive).
+      - name: Firebase config
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > androidApp/google-services.json
+          else
+            cp ci/google-services.ci.json androidApp/google-services.json
+            echo "::warning::GOOGLE_SERVICES_JSON secret not set: using placeholder Firebase config (cloud features disabled)."
+          fi
+
+      - name: App secrets
+        env:
+          REVENUECAT_ANDROID_KEY: ${{ secrets.REVENUECAT_ANDROID_KEY }}
+          TERMS_URL: ${{ secrets.TERMS_URL }}
+          PRIVACY_URL: ${{ secrets.PRIVACY_URL }}
+        run: |
+          {
+            echo "revenuecat.android.key=${REVENUECAT_ANDROID_KEY}"
+            echo "legal.terms.url=${TERMS_URL}"
+            echo "legal.privacy.url=${PRIVACY_URL}"
+          } > local.properties
+
+      - name: Build
+        run: |
+          set -o pipefail
+          ./gradlew :androidApp:assembleDebug --stacktrace --no-configuration-cache 2>&1 | tee build.log
+
+      - name: Annotate compiler errors
+        if: failure()
+        run: |
+          grep -E "^e: |What went wrong|Could not (resolve|find)|Unresolved reference" build.log | head -40 | while IFS= read -r line; do
+            echo "::error::${line}"
+          done || true
+
+      # Lets maintainers (and Claude) read the full log through git without GitHub auth.
+      - name: Publish failure log to ci-logs branch
+        if: failure() && github.event_name != 'pull_request'
+        run: |
+          cp build.log /tmp/build.log
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan ci-logs
+          git rm -rf --quiet . || true
+          git clean -fdx --quiet || true
+          cp /tmp/build.log build.log
+          echo "${GITHUB_SHA}" > commit.txt
+          git add build.log commit.txt
+          git commit --quiet -m "CI build log for ${GITHUB_SHA}"
+          git push --force origin ci-logs
+
+      - name: Rename APK
+        run: |
+          mkdir -p dist
+          cp androidApp/build/outputs/apk/debug/androidApp-debug.apk "dist/BirthEase-debug.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BirthEase-debug-apk
+          path: dist/BirthEase-debug.apk
+          retention-days: 14
+
+      # A fixed "debug-latest" pre-release gives a stable link you can open on the phone.
+      - name: Publish to GitHub Release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete debug-latest --yes --cleanup-tag || true
+          gh release create debug-latest dist/BirthEase-debug.apk \
+            --prerelease \
+            --target "${GITHUB_SHA}" \
+            --title "BirthEase debug build" \
+            --notes "Debug build of ${GITHUB_SHA::7}. Open this page on your Android phone, tap BirthEase-debug.apk and allow installing from your browser. Not for distribution."

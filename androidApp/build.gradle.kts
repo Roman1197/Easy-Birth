@@ -37,12 +37,25 @@ android {
         buildConfigField("String", "PRIVACY_URL", "\"${secret("legal.privacy.url")}\"")
     }
 
+    // Shared debug key (committed on purpose) so every CI build installs over the previous one.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildFeatures {
         buildConfig = true
         compose = true
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

@@ -109,6 +109,7 @@ class RevenueCatSubscriptionRepository(
     }
 
     override suspend fun currentOffering(): Result<Offering?> = runSuspendCatching {
+        check(Purchases.isConfigured) { "Purchases are not configured" }
         Purchases.sharedInstance.awaitOfferings().current.also { cachedOffering = it }
     }
 
@@ -119,6 +120,7 @@ class RevenueCatSubscriptionRepository(
     }
 
     override suspend fun purchase(packageId: String): PurchaseOutcome {
+        if (!Purchases.isConfigured) return PurchaseOutcome.Failed("Purchases are not available in this build.")
         val pkg = findPackage(packageId) ?: return PurchaseOutcome.Failed("This plan is not available right now.")
         return try {
             val result = Purchases.sharedInstance.awaitPurchase(pkg)
@@ -134,7 +136,9 @@ class RevenueCatSubscriptionRepository(
         }
     }
 
-    override suspend fun restore(): RestoreOutcome = try {
+    override suspend fun restore(): RestoreOutcome = if (!Purchases.isConfigured) {
+        RestoreOutcome.Failed("Purchases are not available in this build.")
+    } else try {
         val info = Purchases.sharedInstance.awaitRestore()
         update(info)
         if (info.isPremium()) RestoreOutcome.Restored else RestoreOutcome.NothingToRestore

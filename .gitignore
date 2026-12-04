@@ -15,3 +15,7 @@ GoogleService-Info.plist
 
 # iOS secrets
 iosApp/Config.xcconfig
+
+# CI build log helper
+build.log
+dist/
