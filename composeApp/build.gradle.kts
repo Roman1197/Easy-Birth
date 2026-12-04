@@ -54,6 +54,7 @@ kotlin {
             implementation(libs.compose.material3)
             implementation(libs.compose.components.resources)
             implementation(libs.compose.ui.tooling.preview)
+            implementation(libs.compose.material.icons.core)
 
             // Shared ViewModels + type-safe navigation
             implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -99,8 +100,6 @@ kotlin {
             implementation(libs.ktor.client.okhttp)
             implementation(libs.koin.android)
             implementation(libs.androidx.activity.compose)
-            implementation(libs.androidx.media3.exoplayer)
-            implementation(libs.androidx.media3.session)
         }
 
         iosMain.dependencies {

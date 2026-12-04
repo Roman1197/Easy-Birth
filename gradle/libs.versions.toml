@@ -12,6 +12,8 @@ android-minSdk = "26"
 # --- Compose Multiplatform (direct references; plugin aliases are deprecated since 1.10) ---
 compose-multiplatform = "1.12.2"
 compose-material3 = "1.12.0-alpha03"
+# Material icons are frozen at 1.7.3 (JetBrains recommends Material Symbols for new icons)
+compose-material-icons = "1.7.3"
 androidx-lifecycle = "2.11.0"
 androidx-navigation = "2.10.0-rc01"
 androidx-activity-compose = "1.12.4"
@@ -40,8 +42,6 @@ firebase-crashlytics-plugin = "3.0.6"
 # --- Monetization ---
 revenuecat-kmp = "3.0.3"
 
-# --- Android-only media ---
-media3 = "1.8.0"
 
 [libraries]
 # Compose Multiplatform
@@ -51,6 +51,7 @@ compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-mu
 compose-ui-tooling-preview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "compose-multiplatform" }
 compose-ui-tooling = { module = "org.jetbrains.compose.ui:ui-tooling", version.ref = "compose-multiplatform" }
 compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose-multiplatform" }
+compose-material-icons-core = { module = "org.jetbrains.compose.material:material-icons-core", version.ref = "compose-material-icons" }
 compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose-material3" }
 
 # Lifecycle / ViewModel / Navigation (JetBrains KMP builds)
@@ -103,9 +104,6 @@ gitlive-firebase-config = { module = "dev.gitlive:firebase-config", version.ref 
 revenuecat-purchases-core = { module = "com.revenuecat.purchases:purchases-kmp-core", version.ref = "revenuecat-kmp" }
 revenuecat-purchases-ui = { module = "com.revenuecat.purchases:purchases-kmp-ui", version.ref = "revenuecat-kmp" }
 
-# Android media (voice coach / background audio)
-androidx-media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
-androidx-media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 
 # Testing
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
