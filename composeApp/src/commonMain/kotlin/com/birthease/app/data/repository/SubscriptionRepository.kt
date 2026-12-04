@@ -4,6 +4,7 @@ import com.birthease.app.core.AppConfig
 import com.birthease.app.data.analytics.AnalyticsTracker
 import com.revenuecat.purchases.kmp.LogLevel
 import com.revenuecat.purchases.kmp.Purchases
+import com.revenuecat.purchases.kmp.PurchasesConfiguration
 import com.revenuecat.purchases.kmp.ktx.awaitCustomerInfo
 import com.revenuecat.purchases.kmp.ktx.awaitLogIn
 import com.revenuecat.purchases.kmp.ktx.awaitOfferings
@@ -82,9 +83,11 @@ class RevenueCatSubscriptionRepository(
         if (Purchases.isConfigured) return
         require(config.revenueCatApiKey.isNotBlank()) { "RevenueCat API key is missing. See the setup guide." }
         Purchases.logLevel = if (config.isDebug) LogLevel.DEBUG else LogLevel.WARN
-        Purchases.configure(apiKey = config.revenueCatApiKey) {
-            this.appUserId = appUserId
-        }
+        Purchases.configure(
+            PurchasesConfiguration(config.revenueCatApiKey) {
+                this.appUserId = appUserId
+            },
+        )
     }
 
     override suspend fun identify(appUserId: String) {
