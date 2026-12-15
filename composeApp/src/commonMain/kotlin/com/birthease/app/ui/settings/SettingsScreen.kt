@@ -36,7 +36,15 @@ import com.birthease.app.data.repository.RestoreOutcome
 import com.birthease.app.data.repository.SubscriptionRepository
 import com.birthease.app.data.repository.SyncRepository
 import com.birthease.app.data.repository.SyncStatus
+import com.birthease.app.domain.model.NotificationPreferences
 import com.birthease.app.domain.model.ThemePreference
+import com.birthease.app.data.repository.LinkResult
+import com.birthease.app.platform.SignInProvider
+import com.birthease.app.platform.SignInResult
+import com.birthease.app.platform.rememberNotificationPermissionRequest
+import com.birthease.app.platform.rememberSignInLauncher
+import com.birthease.app.ui.components.SecondaryButton
+import androidx.compose.material3.FilterChip
 import com.birthease.app.platform.GuidancePreferences
 import com.birthease.app.platform.GuidanceSettings
 import com.birthease.app.ui.components.BackTopBar
@@ -62,7 +70,11 @@ data class SettingsState(
     val guidance: GuidancePreferences = GuidancePreferences(),
     val isPremium: Boolean = false,
     val isAnonymous: Boolean = true,
+    /** False when Firebase is not configured (no user at all), so linking cannot work. */
+    val hasUser: Boolean = false,
+    val accountLabel: String? = null,
     val sync: SyncStatus = SyncStatus.Idle,
+    val notifications: NotificationPreferences = NotificationPreferences(),
 )
 
 class SettingsViewModel(
@@ -71,23 +83,80 @@ class SettingsViewModel(
     private val subscriptions: SubscriptionRepository,
     private val sync: SyncRepository,
     private val localization: LocalizationRepository,
-    auth: AuthRepository,
+    private val auth: AuthRepository,
     access: FeatureAccessRepository,
 ) : ViewModel() {
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
-    private data class Base(val theme: ThemePreference, val guidance: GuidancePreferences, val isPremium: Boolean)
+    private data class Base(
+        val theme: ThemePreference,
+        val notifications: NotificationPreferences,
+        val guidance: GuidancePreferences,
+        val isPremium: Boolean,
+    )
 
     val state: StateFlow<SettingsState> = combine(
-        combine(profiles.profile, guidanceSettings.prefs, access.access) { p, g, a -> Base(p.themePreference, g, a.isPremium) },
+        combine(profiles.profile, guidanceSettings.prefs, access.access) { p, g, a ->
+            Base(p.themePreference, p.notifications, g, a.isPremium)
+        },
         auth.currentUser,
         sync.status,
         localization.preference,
     ) { base, user, syncStatus, language ->
-        SettingsState(language, base.theme, base.guidance, base.isPremium, user?.isAnonymous ?: true, syncStatus)
+        SettingsState(
+            languagePreference = language,
+            theme = base.theme,
+            guidance = base.guidance,
+            isPremium = base.isPremium,
+            isAnonymous = user?.isAnonymous ?: true,
+            hasUser = user != null,
+            accountLabel = user?.email ?: user?.displayName,
+            sync = syncStatus,
+            notifications = base.notifications,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsState())
+
+    fun setReminderEnabled(enabled: Boolean) =
+        profiles.update { it.copy(notifications = it.notifications.copy(dailyRoutineReminder = enabled)) }
+
+    fun setReminderHour(hour: Int) =
+        profiles.update { it.copy(notifications = it.notifications.copy(reminderHour = hour, reminderMinute = 0)) }
+
+    fun showNotificationsBlocked() {
+        _message.value = localization.strings.value.notificationsBlocked
+    }
+
+    /** Links the anonymous account to Google/Apple so history survives a reinstall or new phone. */
+    fun onSignInResult(result: SignInResult) {
+        val s = localization.strings.value
+        viewModelScope.launch {
+            val link = when (result) {
+                is SignInResult.Google -> auth.linkWithGoogle(result.idToken, accessToken = null)
+                is SignInResult.Apple -> auth.linkWithApple(result.idToken, result.rawNonce)
+                SignInResult.Cancelled -> return@launch
+                SignInResult.Unavailable -> {
+                    _message.value = s.signInUnavailable
+                    return@launch
+                }
+                is SignInResult.Failed -> {
+                    _message.value = s.signInFailed
+                    return@launch
+                }
+            }
+            _message.value = when (link) {
+                is LinkResult.Linked -> s.accountLinked
+                is LinkResult.SwitchedAccount -> s.switchedAccount
+                is LinkResult.Failed -> s.signInFailed
+            }
+            if (link !is LinkResult.Failed) sync.syncNow()
+        }
+    }
+
+    fun signOut() {
+        viewModelScope.launch { auth.signOut() }
+    }
 
     fun setLanguage(language: AppLanguage?) = localization.setPreference(language)
 
@@ -124,6 +193,10 @@ fun SettingsScreen(
     val message by viewModel.message.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     val s = LocalStrings.current
+    val signIn = rememberSignInLauncher(viewModel::onSignInResult)
+    val requestNotifications = rememberNotificationPermissionRequest { granted ->
+        if (granted) viewModel.setReminderEnabled(true) else viewModel.showNotificationsBlocked()
+    }
 
     Scaffold(topBar = { BackTopBar(s.settings, onBack) }) { padding ->
         Column(
@@ -168,6 +241,52 @@ fun SettingsScreen(
             }
 
             SectionCard {
+                Text(s.remindersTitle, style = MaterialTheme.typography.titleLarge)
+                ToggleRow(s.dailyReminder, state.notifications.dailyRoutineReminder) { on ->
+                    if (on) requestNotifications() else viewModel.setReminderEnabled(false)
+                }
+                if (state.notifications.dailyRoutineReminder) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(9 to s.morning, 13 to s.afternoon, 19 to s.evening).forEach { (hour, label) ->
+                            FilterChip(
+                                selected = state.notifications.reminderHour == hour,
+                                onClick = { viewModel.setReminderHour(hour) },
+                                label = { Text(label) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            SectionCard {
+                Text(s.account, style = MaterialTheme.typography.titleLarge)
+                if (state.isAnonymous) {
+                    Text(s.accountBenefit, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(8.dp))
+                    signIn.providers.forEach { provider ->
+                        SecondaryButton(
+                            text = when (provider) {
+                                SignInProvider.GOOGLE -> s.continueWithGoogle
+                                SignInProvider.APPLE -> s.continueWithApple
+                            },
+                            onClick = {
+                                if (state.hasUser) signIn.launch(provider) else viewModel.onSignInResult(SignInResult.Unavailable)
+                            },
+                        )
+                    }
+                } else {
+                    Text(s.signedInAs(state.accountLabel), style = MaterialTheme.typography.bodyLarge)
+                    TextButton(onClick = viewModel::signOut, modifier = Modifier.heightIn(min = 48.dp)) { Text(s.signOut) }
+                    Text(s.signOutNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+
+            message?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
+            }
+
+            SectionCard {
                 Text(s.guidance, style = MaterialTheme.typography.titleLarge)
                 ToggleRow(s.vibrationCues, state.guidance.hapticsEnabled, viewModel::setHaptics)
                 ToggleRow(s.softChimes, state.guidance.chimesEnabled, viewModel::setChimes)
@@ -186,7 +305,6 @@ fun SettingsScreen(
                 TextButton(onClick = { runCatching { uriHandler.openUri(config.manageSubscriptionsUrl) } }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(s.manageSubscription)
                 }
-                message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary) }
             }
 
             SectionCard {

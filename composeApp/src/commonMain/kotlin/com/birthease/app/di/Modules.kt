@@ -37,6 +37,7 @@ import org.koin.core.context.startKoin
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
 import com.birthease.app.platform.GuidanceController
+import com.birthease.app.platform.ReminderCoordinator
 import com.birthease.app.i18n.LocalizationRepository
 import com.birthease.app.platform.GuidanceSettings
 import com.birthease.app.ui.breathing.BreathingViewModel
@@ -81,7 +82,8 @@ fun dataModule(config: AppConfig): Module = module {
     single<SubscriptionRepository> { RevenueCatSubscriptionRepository(get(), get()) }
     single { FeatureAccessRepository(get(), get(), get(), get()) }
     single { SyncRepository(get(), get(), get(), get(), get(), get(), get()) }
-    single { AppInitializer(get(), get(), get(), get(), get(), get()) }
+    single { AppInitializer(get(), get(), get(), get(), get(), get(), get()) }
+    single { ReminderCoordinator(get(), get(), get()) }
 
     // Guidance (platform engines come from platformModule)
     single { GuidanceSettings(get()) }
@@ -107,6 +109,7 @@ fun viewModelModule(): Module = module {
  * offline data is usable immediately; auth, billing, flags and sync catch up when online.
  */
 class AppInitializer(
+    private val reminders: ReminderCoordinator,
     private val scope: CoroutineScope,
     private val auth: AuthRepository,
     private val subscriptions: SubscriptionRepository,
@@ -121,6 +124,7 @@ class AppInitializer(
         started = true
 
         sync.start(scope)
+        reminders.start(scope)
         scope.launch { featureAccess.refresh() }
         scope.launch {
             val user = auth.ensureSignedIn().onFailure(analytics::recordNonFatal).getOrNull()

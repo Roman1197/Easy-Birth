@@ -3,6 +3,8 @@ package com.birthease.app.di
 import com.birthease.app.core.AppConfig
 import com.birthease.app.data.local.databaseBuilder
 import com.birthease.app.platform.HapticEngine
+import com.birthease.app.platform.IosReminderScheduler
+import com.birthease.app.platform.ReminderScheduler
 import com.birthease.app.platform.IosHapticEngine
 import com.birthease.app.platform.IosShareService
 import com.birthease.app.platform.IosSoundPlayer
@@ -23,6 +25,7 @@ actual fun platformModule(): Module = module {
     single<SoundPlayer> { IosSoundPlayer() }
     single<VoiceCoach> { IosVoiceCoach() }
     single<ShareService> { IosShareService() }
+    single<ReminderScheduler> { IosReminderScheduler() }
 }
 
 /**

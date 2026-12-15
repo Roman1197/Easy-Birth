@@ -3,6 +3,8 @@ package com.birthease.app.di
 import android.content.Context
 import com.birthease.app.data.local.databaseBuilder
 import com.birthease.app.platform.AndroidHapticEngine
+import com.birthease.app.platform.AndroidReminderScheduler
+import com.birthease.app.platform.ReminderScheduler
 import com.birthease.app.platform.AndroidShareService
 import com.birthease.app.platform.AndroidSoundPlayer
 import com.birthease.app.platform.AndroidVoiceCoach
@@ -27,4 +29,5 @@ actual fun platformModule(): Module = module {
     single<SoundPlayer> { AndroidSoundPlayer(androidContext()) }
     single<VoiceCoach> { AndroidVoiceCoach(androidContext()) }
     single<ShareService> { AndroidShareService(androidContext()) }
+    single<ReminderScheduler> { AndroidReminderScheduler(androidContext()) }
 }

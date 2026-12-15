@@ -222,6 +222,24 @@ object EnStrings : Strings {
     override val syncNow = "Sync now"
     override val safetyLegal = "Safety & legal"
 
+    override val reminderTitle = "Time for your routine"
+    override val reminderBody = "A few calm minutes of movement and breathing. Your body will thank you."
+    override val reminderChannelName = "Daily routine reminders"
+    override val notificationsBlocked =
+        "Notifications are turned off for BirthEase. You can allow them in your phone's settings."
+
+    override val account = "Account"
+    override val accountBenefit = "Sign in to keep your history if you change or reset your phone."
+    override val continueWithGoogle = "Continue with Google"
+    override val continueWithApple = "Continue with Apple"
+    override fun signedInAs(emailOrName: String?) = if (emailOrName.isNullOrBlank()) "You're signed in." else "Signed in as $emailOrName"
+    override val accountLinked = "Your account is connected. Your history is now backed up."
+    override val switchedAccount = "Signed in to your existing account. Data from this phone was added to it."
+    override val signInFailed = "Sign-in didn't work. Please try again."
+    override val signInUnavailable = "Sign-in isn't set up in this build yet."
+    override val signOut = "Sign out"
+    override val signOutNote = "Your data stays on this phone."
+
     override fun category(category: ExerciseCategory) = category.displayName
     override fun categoryDescription(category: ExerciseCategory) = category.description
     override fun equipment(equipment: Equipment) = equipment.displayName

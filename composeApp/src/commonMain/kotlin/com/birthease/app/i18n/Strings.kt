@@ -248,6 +248,25 @@ interface Strings {
     val syncNow: String
     val safetyLegal: String
 
+    // ---- Reminders
+    val reminderTitle: String
+    val reminderBody: String
+    val reminderChannelName: String
+    val notificationsBlocked: String
+
+    // ---- Account
+    val account: String
+    val accountBenefit: String
+    val continueWithGoogle: String
+    val continueWithApple: String
+    fun signedInAs(emailOrName: String?): String
+    val accountLinked: String
+    val switchedAccount: String
+    val signInFailed: String
+    val signInUnavailable: String
+    val signOut: String
+    val signOutNote: String
+
     // ---- Domain enums
     fun category(category: ExerciseCategory): String
     fun categoryDescription(category: ExerciseCategory): String

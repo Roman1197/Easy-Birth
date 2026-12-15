@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.birthease.app.core.TimeProvider
 import com.birthease.app.data.repository.ProfileRepository
 import com.birthease.app.i18n.AppLanguage
+import com.birthease.app.platform.rememberNotificationPermissionRequest
 import com.birthease.app.i18n.LocalStrings
 import com.birthease.app.i18n.LocalizationRepository
 import com.birthease.app.domain.model.BirthGoal
@@ -84,14 +85,14 @@ class OnboardingViewModel(
     fun next() = _state.update { it.copy(step = (it.step + 1).coerceAtMost(it.totalSteps - 1)) }
     fun back() = _state.update { it.copy(step = (it.step - 1).coerceAtLeast(1)) }
 
-    fun finish() {
+    fun finish(remindersAllowed: Boolean) {
         val s = _state.value
         profiles.update { profile ->
             profile.copy(
                 dueDate = if (s.weekUnknown) null else UserProfile.estimateDueDate(s.week, time.today()),
                 goal = s.goal,
                 notifications = NotificationPreferences(
-                    dailyRoutineReminder = s.dailyReminder,
+                    dailyRoutineReminder = s.dailyReminder && remindersAllowed,
                     reminderHour = s.reminderHour,
                 ),
                 onboardingCompleted = true,
@@ -105,6 +106,11 @@ fun OnboardingScreen(onFinished: () -> Unit, viewModel: OnboardingViewModel = ko
     val state by viewModel.state.collectAsStateWithLifecycle()
     val languagePreference by viewModel.language.collectAsStateWithLifecycle()
     val s = LocalStrings.current
+    // Whatever the answer, finish onboarding; a declined permission simply means no reminder is shown.
+    val requestNotifications = rememberNotificationPermissionRequest { granted ->
+        viewModel.finish(remindersAllowed = granted)
+        onFinished()
+    }
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().padding(Dimens.ScreenPadding),
     ) {
@@ -133,8 +139,12 @@ fun OnboardingScreen(onFinished: () -> Unit, viewModel: OnboardingViewModel = ko
         when (state.step) {
             0 -> PrimaryButton(s.disclaimerAccept, viewModel::acceptDisclaimer)
             state.totalSteps - 1 -> PrimaryButton(s.startUsing, {
-                viewModel.finish()
-                onFinished()
+                if (state.dailyReminder) {
+                    requestNotifications()
+                } else {
+                    viewModel.finish(remindersAllowed = false)
+                    onFinished()
+                }
             })
             else -> PrimaryButton(
                 s.continueLabel,

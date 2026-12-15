@@ -224,6 +224,23 @@ object RuStrings : Strings {
     override val syncNow = "Синхронизировать"
     override val safetyLegal = "Безопасность и правовая информация"
 
+    override val reminderTitle = "Время для вашей программы"
+    override val reminderBody = "Несколько спокойных минут движения и дыхания. Ваше тело скажет спасибо."
+    override val reminderChannelName = "Напоминания о ежедневной программе"
+    override val notificationsBlocked = "Уведомления BirthEase отключены. Их можно включить в настройках телефона."
+
+    override val account = "Аккаунт"
+    override val accountBenefit = "Войдите, чтобы сохранить историю при смене или сбросе телефона."
+    override val continueWithGoogle = "Продолжить с Google"
+    override val continueWithApple = "Продолжить с Apple"
+    override fun signedInAs(emailOrName: String?) = if (emailOrName.isNullOrBlank()) "Вы вошли в аккаунт." else "Вы вошли как $emailOrName"
+    override val accountLinked = "Аккаунт подключён. Теперь ваша история сохраняется в облаке."
+    override val switchedAccount = "Вы вошли в существующий аккаунт. Данные с этого телефона добавлены в него."
+    override val signInFailed = "Не удалось войти. Попробуйте ещё раз."
+    override val signInUnavailable = "Вход пока не настроен в этой сборке."
+    override val signOut = "Выйти"
+    override val signOutNote = "Ваши данные останутся на этом телефоне."
+
     override fun category(category: ExerciseCategory) = when (category) {
         ExerciseCategory.PRENATAL_PREP -> "Подготовка к родам"
         ExerciseCategory.BIRTH_BALL -> "Упражнения на фитболе"

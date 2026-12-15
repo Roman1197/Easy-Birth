@@ -230,6 +230,23 @@ object HeStrings : Strings {
     override val syncNow = "סנכרון עכשיו"
     override val safetyLegal = "בטיחות ומידע משפטי"
 
+    override val reminderTitle = "הגיע הזמן לשגרה שלך"
+    override val reminderBody = "כמה דקות רגועות של תנועה ונשימה. הגוף שלך יודה לך."
+    override val reminderChannelName = "תזכורות לשגרה היומית"
+    override val notificationsBlocked = "ההתראות של BirthEase כבויות. אפשר להפעיל אותן בהגדרות הטלפון."
+
+    override val account = "חשבון"
+    override val accountBenefit = "התחברי כדי לשמור את ההיסטוריה שלך גם אם תחליפי או תאפסי את הטלפון."
+    override val continueWithGoogle = "המשך עם Google"
+    override val continueWithApple = "המשך עם Apple"
+    override fun signedInAs(emailOrName: String?) = if (emailOrName.isNullOrBlank()) "את מחוברת." else "מחוברת בתור $emailOrName"
+    override val accountLinked = "החשבון שלך מחובר. ההיסטוריה שלך מגובה עכשיו."
+    override val switchedAccount = "התחברת לחשבון הקיים שלך. הנתונים מהטלפון הזה נוספו אליו."
+    override val signInFailed = "ההתחברות לא הצליחה. נסי שוב."
+    override val signInUnavailable = "ההתחברות עדיין לא מוגדרת בגרסה הזו."
+    override val signOut = "התנתקות"
+    override val signOutNote = "הנתונים שלך נשארים בטלפון."
+
     override fun category(category: ExerciseCategory) = when (category) {
         ExerciseCategory.PRENATAL_PREP -> "הכנה ללידה"
         ExerciseCategory.BIRTH_BALL -> "כדור לידה"
