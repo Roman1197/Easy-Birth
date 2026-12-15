@@ -3,6 +3,7 @@ name: Build
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -16,6 +17,7 @@ concurrency:
 jobs:
   build:
     name: Build debug APK
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -57,7 +59,9 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          ./gradlew :composeApp:testAndroidHostTest :androidApp:assembleDebug --stacktrace --no-configuration-cache 2>&1 | tee build.log
+          # assembleRelease runs R8 + resource shrinking, catching release-only breakage on every push.
+          ./gradlew :composeApp:testAndroidHostTest :androidApp:assembleDebug :androidApp:assembleRelease \
+            -PversionCode=${{ github.run_number }} --stacktrace --no-configuration-cache 2>&1 | tee build.log
 
       - name: Annotate compiler errors
         if: failure()
@@ -108,6 +112,7 @@ jobs:
 
   ios:
     name: Compile iOS (Kotlin)
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: macos-latest
     timeout-minutes: 60
 
@@ -151,3 +156,81 @@ jobs:
           git add build.log commit.txt
           git commit --quiet -m "iOS CI build log for ${GITHUB_SHA}"
           git push --force origin ci-logs-ios
+
+  # Push a tag like v1.0.0 to build store-ready, upload-key-signed artifacts.
+  release:
+    name: Release bundle (tag)
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Check release secrets
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          REVENUECAT_ANDROID_KEY: ${{ secrets.REVENUECAT_ANDROID_KEY }}
+          PRIVACY_URL: ${{ secrets.PRIVACY_URL }}
+        run: |
+          missing=""
+          for v in GOOGLE_SERVICES_JSON RELEASE_KEYSTORE_BASE64 REVENUECAT_ANDROID_KEY PRIVACY_URL; do
+            [ -z "${!v}" ] && missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::A store release needs these repository secrets:$missing (see SETUP.md)"
+            exit 1
+          fi
+
+      - name: Write config and keystore
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          REVENUECAT_ANDROID_KEY: ${{ secrets.REVENUECAT_ANDROID_KEY }}
+          TERMS_URL: ${{ secrets.TERMS_URL }}
+          PRIVACY_URL: ${{ secrets.PRIVACY_URL }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          printf '%s' "$GOOGLE_SERVICES_JSON" > androidApp/google-services.json
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          {
+            echo "revenuecat.android.key=${REVENUECAT_ANDROID_KEY}"
+            echo "legal.terms.url=${TERMS_URL}"
+            echo "legal.privacy.url=${PRIVACY_URL}"
+            echo "release.keystore.path=$RUNNER_TEMP/upload.jks"
+            echo "release.keystore.password=${RELEASE_KEYSTORE_PASSWORD}"
+            echo "release.key.alias=${RELEASE_KEY_ALIAS}"
+            echo "release.key.password=${RELEASE_KEY_PASSWORD}"
+          } > local.properties
+
+      - name: Build signed bundle and APK
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          ./gradlew :composeApp:testAndroidHostTest :androidApp:bundleRelease :androidApp:assembleRelease \
+            -PversionName="$VERSION" -PversionCode=${{ github.run_number }} --stacktrace --no-configuration-cache
+          mkdir -p dist
+          cp androidApp/build/outputs/bundle/release/androidApp-release.aab "dist/BirthEase-$VERSION.aab"
+          cp androidApp/build/outputs/apk/release/androidApp-release.apk "dist/BirthEase-$VERSION.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BirthEase-release
+          path: dist/*
+          retention-days: 90
+
+      - name: Draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --title "BirthEase $GITHUB_REF_NAME" \
+            --notes "Upload the .aab to Google Play Console. The .apk is for direct testing."

@@ -1,3 +1,4 @@
+import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -21,6 +22,8 @@ private fun secret(name: String): String =
         ?: providers.environmentVariable(name.uppercase().replace('.', '_')).orNull
         ?: ""
 
+private val hasReleaseKey: Boolean = secret("release.keystore.path").isNotBlank()
+
 android {
     namespace = "com.birthease.app"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -29,8 +32,9 @@ android {
         applicationId = "com.birthease.app"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0.0"
+        // CI passes -PversionCode=<run number> and -PversionName=<tag>; local builds use 1 / 1.0.0.
+        versionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 1
+        versionName = providers.gradleProperty("versionName").orNull ?: "1.0.0"
 
         buildConfigField("String", "REVENUECAT_API_KEY", "\"${secret("revenuecat.android.key")}\"")
         buildConfigField("String", "TERMS_URL", "\"${secret("legal.terms.url")}\"")
@@ -39,6 +43,16 @@ android {
 
     // Shared debug key (committed on purpose) so every CI build installs over the previous one.
     signingConfigs {
+        // Upload key for Google Play. Provided by local.properties or CI secrets; never committed.
+        create("release") {
+            val path = secret("release.keystore.path")
+            if (path.isNotBlank()) {
+                storeFile = file(path)
+                storePassword = secret("release.keystore.password")
+                keyAlias = secret("release.key.alias")
+                keyPassword = secret("release.key.password")
+            }
+        }
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"
@@ -57,6 +71,13 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
+            // Without the upload key, release builds are signed with the debug key so CI can still
+            // verify the optimized (R8) build. Such APKs must never be uploaded to a store.
+            signingConfig = if (hasReleaseKey) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            configure<CrashlyticsExtension> {
+                // Upload R8 mapping files only for real (tagged, secret-backed) release builds.
+                mappingFileUploadEnabled = hasReleaseKey
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

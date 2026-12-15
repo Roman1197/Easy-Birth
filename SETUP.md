@@ -126,7 +126,41 @@ Without a key the app still runs: everyone is on the free tier and the paywall s
   Hebrew voice guidance needs a Hebrew text-to-speech voice (Google Speech Services includes one).
 * For release builds, configure signing in `androidApp/build.gradle.kts` or through Play App Signing.
 
-## 5. Run
+## 5. Google sign-in (Android) and Sign in with Apple (iOS)
+
+* **Android:** in Firebase → Authentication → Sign-in method, enable **Google**, then re-download
+  `google-services.json` (it now contains the web OAuth client the app needs). Under *Project settings → Your apps*,
+  add these SHA fingerprints:
+  * Shared debug key (CI test builds):
+    `SHA-1 B5:7C:95:6A:6D:F2:90:8C:FA:1D:72:AD:0A:1F:0C:47:A4:F1:45:12`
+  * Your upload key: `keytool -list -v -keystore upload.jks`
+  * Play App Signing key: Play Console → *Test and release → App integrity*
+* **iOS:** enable **Apple** in Firebase Authentication and add the *Sign in with Apple* capability in Xcode.
+
+## 6. Release builds (Google Play)
+
+1. Create an upload key once and **back it up safely**. Losing it means contacting Google support to reset it:
+   ```sh
+   keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+   base64 -w0 upload.jks > upload.jks.base64     # macOS: base64 -i upload.jks -o upload.jks.base64
+   ```
+2. Add repository secrets: `RELEASE_KEYSTORE_BASE64` (file contents), `RELEASE_KEYSTORE_PASSWORD`,
+   `RELEASE_KEY_ALIAS` (`upload`), `RELEASE_KEY_PASSWORD`, plus `GOOGLE_SERVICES_JSON`, `REVENUECAT_ANDROID_KEY`,
+   `TERMS_URL` and `PRIVACY_URL`.
+3. Tag a version: `git tag v1.0.0 && git push origin v1.0.0`. CI runs the tests, builds a signed **`.aab`** (for Play)
+   and `.apk`, uploads the R8 mapping to Crashlytics, and creates a **draft** GitHub release with both files.
+4. In Play Console, enroll in **Play App Signing** and upload the `.aab` to a testing track first.
+
+Every push to `main` also builds the optimized release variant (signed with the debug key) so R8 problems
+show up early. Those release APKs are never published.
+
+## 7. App icon
+
+The launcher icon is the "breath circle" (`androidApp/src/main/res/mipmap-anydpi-v26`, adaptive with a themed
+monochrome layer). Store and iOS assets: `docs/icon/play-store-icon-512.png` and `iosApp/AppIcon/AppIcon-1024.png`
+(drag into the Xcode *AppIcon* asset). Four alternative concepts are in `docs/icon/`.
+
+## 8. Run
 
 ```sh
 ./gradlew :composeApp:allTests          # domain, seed and sync tests

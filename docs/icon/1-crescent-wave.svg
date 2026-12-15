@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><rect width="1024" height="1024" fill="#6B8E78"/>
+  <defs><mask id="m"><rect width="1024" height="1024" fill="white"/><circle cx="640" cy="410" r="250" fill="black"/></mask></defs>
+  <circle cx="500" cy="520" r="300" fill="#FAF7F2" mask="url(#m)"/>
+  <path d="M560,600 c40,-34 80,-34 120,0 s80,34 120,0" fill="none" stroke="#D48C70" stroke-width="44" stroke-linecap="round"/></svg>
